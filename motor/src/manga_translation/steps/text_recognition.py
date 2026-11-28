@@ -16,6 +16,7 @@ from typing import cast
 
 import numpy as np
 import onnxruntime
+from ..performance import session_settings
 from PIL import Image
 
 from ..config.options import Language, RecognitionOptions
@@ -162,7 +163,7 @@ def _require(path: Path, url: str) -> Path:
 
 
 def _load_session(path: Path, url: str) -> onnxruntime.InferenceSession:
-    return onnxruntime.InferenceSession(_require(path, url), providers=["CPUExecutionProvider"])
+    return onnxruntime.InferenceSession(_require(path, url), **session_settings())
 
 
 def _to_model_input(crop: Image.Image) -> np.ndarray:

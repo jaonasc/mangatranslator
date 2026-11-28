@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld("api", {
   language: (source) => ipcRenderer.invoke("language", source),
   queue: (a, b) => ipcRenderer.invoke("queue", a, b),
   pause: () => ipcRenderer.invoke("pause"),
+  retryFailed: () => ipcRenderer.invoke("retry-failed"),
+  benchmark: () => ipcRenderer.invoke("benchmark"),
   resume: () => ipcRenderer.invoke("resume"),
   settings: (x) => ipcRenderer.invoke("settings", x),
   engine: () => ipcRenderer.invoke("engine"),

@@ -7,6 +7,7 @@ from typing import cast
 
 import numpy as np
 import onnxruntime
+from ..performance import session_settings
 from PIL import Image
 
 from ..config.options import DetectionOptions
@@ -42,7 +43,7 @@ class ComicTextDetector:
                 f"Text detection weights not found at {path}; "
                 f"download comictextdetector.pt.onnx from {_WEIGHTS_URL}"
             )
-        return onnxruntime.InferenceSession(path, providers=["CPUExecutionProvider"])
+        return onnxruntime.InferenceSession(path, **session_settings())
 
     def detect(self, image: Image.Image) -> DetectionResult:
         tensor, scale, (width, height) = _to_model_input(image)

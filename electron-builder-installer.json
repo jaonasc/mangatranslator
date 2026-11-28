@@ -1,8 +1,22 @@
 {
   "appId": "br.local.quadro",
   "productName": "Quadro",
-  "files": ["main.js", "preload.js", "renderer.js", "index.html", "style.css", "review.js"],
-  "extraResources": [{"from": "installer-engine", "to": "motor-base"}],
-  "win": {"target": "nsis"},
-  "nsis": {"oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "createStartMenuShortcut": true, "artifactName": "Quadro-Instalador-${version}.${ext}"}
+  "files": [
+    "main.js",
+    "queue-state.js",
+    "preload.js",
+    "renderer.js",
+    "index.html",
+    "style.css",
+    "review.js"
+  ],
+  "extraResources": [{ "from": "installer-engine", "to": "motor-base" }],
+  "win": { "target": "nsis" },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "artifactName": "Quadro-Instalador-${version}.${ext}"
+  }
 }

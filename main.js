@@ -6,6 +6,8 @@ let window,
   state,
   running = false,
   paused = false,
+  benchmarking = false,
+  diagnosticTask,
   child;
 const natural = new Intl.Collator("pt-BR", {
   numeric: true,
@@ -20,7 +22,7 @@ function save() {
 }
 function send() {
   save();
-  window.webContents.send("state", state);
+  if (window && !window.isDestroyed()) window.webContents.send("state", state);
 }
 function scan(dir) {
   return fs
@@ -73,7 +75,11 @@ function runWorkerPage(python, engine, job) {
       {
         cwd: engine,
         windowsHide: true,
-        env: { ...global.process.env, PYTHONIOENCODING: "utf-8" },
+        env: {
+          ...global.process.env,
+          PYTHONIOENCODING: "utf-8",
+          QUADRO_ORT_THREADS: String(state.threads || 0),
+        },
       },
     );
     child = process;
@@ -135,7 +141,7 @@ function runWorkerPage(python, engine, job) {
   });
 }
 async function processQueue() {
-  if (running || paused) return;
+  if (running || paused || benchmarking) return;
   running = true;
   try {
     while (!paused) {
@@ -216,6 +222,12 @@ async function processQueue() {
         direction: b.direction || (sourceLanguage === "ja" ? "rtl" : "ltr"),
       });
       const message = response.log || "";
+      const timings = [
+        ...message.matchAll(
+          /Step completed page=.* name=(\w+) duration=([\d.]+)s/g,
+        ),
+      ].map((m) => ({ step: m[1], seconds: Number(m[2]) }));
+      state.diagnostics = { file: path.basename(f), timings, at: Date.now() };
       const code = response.ok ? 0 : -1;
       let result = path.join(out, path.basename(f));
       c.pages[f] =
@@ -323,10 +335,9 @@ app.whenReady().then(() => {
         : path.join(__dirname, "motor"),
     };
   }
-  for (const b of state.books)
-    for (const c of b.chapters)
-      for (const p of Object.values(c.pages))
-        if (p.status === "traduzindo") p.status = "fila";
+  require("./queue-state").recoverQueue(state);
+  paused = true;
+  save();
   window = new BrowserWindow({
     width: 1320,
     height: 850,
@@ -430,6 +441,7 @@ app.whenReady().then(() => {
         ),
       ),
     );
+    state.recovery = null;
     if (!pending || !state.progress) state.progress = { pages: [] };
     state.progress.paused = false;
     for (const b of state.books)
@@ -467,6 +479,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle("resume", () => {
     paused = false;
+    state.recovery = null;
     if (state.progress) state.progress.paused = false;
     send();
     processQueue();
@@ -482,7 +495,62 @@ app.whenReady().then(() => {
     if (["gemma", "qwen", "nllb"].includes(values.translator))
       state.translator = values.translator;
     state.enginePath = values.enginePath;
+    if ([0, 2, 4, 6].includes(Number(values.threads)))
+      state.threads = Number(values.threads);
     send();
+  });
+  ipcMain.handle("retry-failed", () => {
+    for (const b of state.books)
+      for (const c of b.chapters)
+        for (const p of Object.values(c.pages))
+          if (p.status === "erro") p.status = "fila";
+    require("./queue-state").recoverQueue(state);
+    send();
+  });
+  ipcMain.handle("benchmark", async () => {
+    if (running || benchmarking)
+      return {
+        error:
+          "Pause a fila e aguarde a página atual terminar antes de testar.",
+      };
+    benchmarking = true;
+    try {
+      return await new Promise((resolve) => {
+        const task = spawn(
+          path.join(state.enginePath, ".venv/Scripts/python.exe"),
+          ["-m", "manga_translation.benchmark"],
+          {
+            cwd: state.enginePath,
+            windowsHide: true,
+            env: { ...process.env, PYTHONIOENCODING: "utf-8" },
+          },
+        );
+        diagnosticTask = task;
+        let output = "",
+          errors = "";
+        task.stdout.on("data", (d) => (output += d));
+        task.stderr.on("data", (d) => (errors = (errors + d).slice(-1000)));
+        task.on("error", (e) => resolve({ error: e.message }));
+        task.on("close", (code) => {
+          try {
+            const result = JSON.parse(output);
+            state.benchmark = result;
+            send();
+            resolve(result);
+          } catch {
+            resolve({
+              error:
+                errors ||
+                "Não foi possível concluir o teste. Verifique o modelo de limpeza.",
+            });
+          }
+        });
+      });
+    } finally {
+      diagnosticTask = null;
+      benchmarking = false;
+      if (!paused) processQueue();
+    }
   });
   ipcMain.handle("engine-status", () => {
     const engine = state.enginePath;
@@ -506,7 +574,17 @@ app.whenReady().then(() => {
           ]),
     ];
     return {
-      ready: files.every((f) => fs.existsSync(path.join(engine, f))),
+      ready: files.every(
+        (f) =>
+          fs.existsSync(path.join(engine, f)) &&
+          fs.statSync(path.join(engine, f)).size > 0,
+      ),
+      files: files.map((file) => ({
+        file,
+        present:
+          fs.existsSync(path.join(engine, file)) &&
+          fs.statSync(path.join(engine, file)).size > 0,
+      })),
       gemma: fs.existsSync(
         path.join(engine, "gemma-model/translategemma-4b_Q4_K_M.gguf"),
       ),
@@ -711,12 +789,13 @@ app.whenReady().then(() => {
   });
 });
 app.on("window-all-closed", () => {
-  if (child) {
-    if (process.platform === "win32" && child.pid)
-      spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
+  for (const task of [diagnosticTask, child]) {
+    if (!task) continue;
+    if (process.platform === "win32" && task.pid)
+      spawn("taskkill", ["/PID", String(task.pid), "/T", "/F"], {
         windowsHide: true,
       });
-    else child.kill();
+    else task.kill();
   }
   app.quit();
 });

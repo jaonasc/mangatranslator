@@ -10,6 +10,7 @@ from typing import cast
 
 import numpy as np
 import onnxruntime
+from ..performance import session_settings
 from tokenizers import Tokenizer
 
 from ..config.options import Language, TranslationOptions
@@ -102,7 +103,7 @@ def _require(path: Path) -> Path:
 
 
 def _load_session(path: Path) -> onnxruntime.InferenceSession:
-    return onnxruntime.InferenceSession(_require(path), providers=["CPUExecutionProvider"])
+    return onnxruntime.InferenceSession(_require(path), **session_settings())
 
 
 def _greedy_decode(

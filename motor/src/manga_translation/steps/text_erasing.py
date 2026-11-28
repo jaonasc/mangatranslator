@@ -5,6 +5,7 @@ from typing import cast
 
 import numpy as np
 import onnxruntime
+from ..performance import session_settings
 from PIL import Image, ImageFilter
 
 from ..config.options import ErasingOptions
@@ -35,7 +36,7 @@ class LamaInpainter:
             raise FileNotFoundError(
                 f"Inpainting weights not found at {path}; download lama_fp32.onnx from {_WEIGHTS_URL}"
             )
-        return onnxruntime.InferenceSession(path, providers=["CPUExecutionProvider"])
+        return onnxruntime.InferenceSession(path, **session_settings())
 
     def inpaint(self, image: Image.Image, mask: Image.Image) -> Image.Image:
         """Return image with its pixels under the non-zero mask pixels filled in, at image's size."""

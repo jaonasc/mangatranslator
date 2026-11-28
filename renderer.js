@@ -210,6 +210,14 @@ function render() {
     );
     html += `<div class="settings-card"><h3>Tradução local</h3><p class="muted">Escolha o idioma das páginas originais. A tradução será para português.</p><label class="field">Idioma original<select id="source"><option value="ja">Japonês</option><option value="en">Inglês</option><option value="ko">Coreano</option><option value="zh">Chinês</option></select></label><label class="field">Modelo de tradução<select id="translator"><option value="gemma">TranslateGemma · precisão</option><option value="qwen">Qwen · contexto</option><option value="nllb">NLLB · padrão</option></select></label><label class="field">Pasta do motor<div class="actions"><input id="engine-path" value="${esc(state.enginePath)}" style="flex:1"><button class="button secondary small" id="choose-engine">Procurar</button></div></label><button class="button" id="save-settings">Salvar ajustes</button><hr><h3>Modelos do motor</h3><p class="muted" id="engine-status">Verificando componentes...</p><p class="muted">A preparação baixa vários gigabytes. Arquivos concluídos são aproveitados se você retomar.</p><button class="button secondary" id="prepare-models">Baixar e preparar modelos</button><p class="muted" id="setup-progress"></p></div>`;
   }
+  if (state.recovery?.pending || state.recovery?.failed)
+    html =
+      `<div class="setup-notice"><div><strong>Há trabalho para retomar</strong><p>${state.recovery.pending} páginas pendentes · ${state.recovery.failed} com falha. As páginas concluídas foram preservadas.</p></div><button class="button small" id="recover-resume">Retomar pendentes</button>${state.recovery.failed ? '<button class="button secondary small" id="recover-failed">Recolocar falhas na fila</button>' : ""}</div>` +
+      html;
+  if (view === "settings") {
+    const diagnostic = state.diagnostics;
+    html += `<div class="settings-card"><h3>Desempenho e diagnóstico</h3><label class="field">Processamento ONNX na CPU<select id="cpu-threads"><option value="0">Automático (padrão)</option><option value="2">2 threads</option><option value="4">4 threads</option><option value="6">6 threads</option></select></label><p class="muted">Aplicado ao próximo lote. Mantém os modelos e a resolução. O teste compara a limpeza em uma imagem sintética, não a tradução completa.</p><button class="button secondary" id="benchmark">Comparar configurações</button><p id="benchmark-status" class="muted"></p>${state.benchmark?.rows ? `<table><tr><th>Threads</th><th>Tempo médio</th><th>Pixels iguais ao padrão</th></tr>${state.benchmark.rows.map((r) => `<tr><td>${r.threads || "Auto"}</td><td>${r.seconds.toFixed(2)}s</td><td>${r.equivalent ? "Sim" : "Não"}</td></tr>`).join("")}</table><p>Mais rápida entre as equivalentes no teste: ${state.benchmark.recommended || "Automático"}. Valide também com suas páginas antes de adotar.</p>` : ""}<h3>Última página: ${esc(diagnostic?.file || "nenhuma")}</h3>${diagnostic?.timings?.map((t) => `<p>${esc({ LoadImage: "Abrir imagem", NormalizeImage: "Normalizar", ConvertToRGB: "Converter cores", ResizeImage: "Ajustar tamanho", DetectText: "Detecção", RecognizeText: "OCR", TranslateText: "Tradução", EraseText: "Limpeza", RenderText: "Montagem", SavePage: "Salvar" }[t.step] || t.step)}: ${t.seconds.toFixed(2)}s</p>`).join("") || '<p class="muted">Os tempos aparecerão após uma tradução.</p>'}<details><summary>Arquivos do motor</summary><div id="model-files"></div></details></div>`;
+  }
   $("#content").innerHTML = html;
   bind();
 }
@@ -247,6 +255,28 @@ function bind() {
     view = "settings";
     render();
   });
+  on("#recover-resume", () => api.resume());
+  on("#recover-failed", () => api.retryFailed());
+  if ($("#cpu-threads")) $("#cpu-threads").value = String(state.threads || 0);
+  on("#benchmark", async () => {
+    $("#benchmark").disabled = true;
+    $("#benchmark-status").textContent =
+      "Comparando quatro configurações. O teste pode levar alguns minutos...";
+    const result = await api.benchmark();
+    if (result.error && $("#benchmark-status"))
+      $("#benchmark-status").textContent = result.error;
+    if ($("#benchmark")) $("#benchmark").disabled = false;
+  });
+  if ($("#model-files"))
+    api.engineStatus().then((r) => {
+      if ($("#model-files"))
+        $("#model-files").innerHTML = r.files
+          .map(
+            (f) =>
+              `<p>${f.present ? "✓" : "Ausente ou vazio:"} ${esc(f.file)}</p>`,
+          )
+          .join("");
+    });
   on("#add", () => api.import());
   on("#add-files", () => api.importFiles());
   on("#add-empty", () => api.import());
@@ -342,6 +372,7 @@ function bind() {
       source: $("#source").value,
       translator: $("#translator").value,
       enginePath: $("#engine-path").value,
+      threads: Number($("#cpu-threads").value),
     });
     engineReady = (await api.engineStatus()).ready;
   });

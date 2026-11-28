@@ -33,7 +33,7 @@ A tradução é automática: letras pequenas, texto vertical, onomatopeias e ima
 
 ## Instalação no Windows
 
-Execute `Quadro-Instalador-1.1.0.exe`, escolha a pasta de instalação e abra o Quadro pelo atalho criado. O instalador inclui o aplicativo e um motor Python portátil; **os modelos não estão dentro do instalador**. Na primeira abertura, acesse **Ajustes → Baixar e preparar modelos**. O download exige conexão à internet e vários gigabytes de espaço. Downloads interrompidos podem ser retomados pelo mesmo botão. O programa verifica os componentes do idioma selecionado em Ajustes.
+Execute `Quadro-Instalador-1.2.0.exe`, escolha a pasta de instalação e abra o Quadro pelo atalho criado. O instalador inclui o aplicativo e um motor Python portátil; **os modelos não estão dentro do instalador**. Na primeira abertura, acesse **Ajustes → Baixar e preparar modelos**. O download exige conexão à internet e vários gigabytes de espaço. Downloads interrompidos podem ser retomados pelo mesmo botão. O programa verifica os componentes do idioma selecionado em Ajustes.
 
 Os dados e modelos são mantidos na pasta de dados do usuário; uma instalação existente que já tenha uma pasta do motor configurada continua usando essa pasta. Em **Ajustes**, é possível selecionar outro motor. Os modelos de tradução padrão são baixados nessa preparação. Depois de concluída, o processamento é local.
 
@@ -55,3 +55,9 @@ Interface em Electron. Motor adaptado de [M3MONs/manga-translation](https://gith
 Veja a [comparação exploratória dos modelos](docs/comparacao.md).
 
 Os pesos e fontes são baixados separadamente e têm licenças próprias. O NLLB-200 está sob CC BY-NC 4.0. Dados da biblioteca e imagens pessoais permanecem no computador e não fazem parte deste repositório.
+
+## Retomada e diagnóstico
+
+Ao reabrir, o Quadro oferece retomar as páginas pendentes. Uma página interrompida é reiniciada desde o começo; páginas concluídas e versões anteriores são preservadas. Falhas podem ser recolocadas na fila separadamente.
+
+Em Ajustes, consulte os tempos por etapa da última página e a lista de arquivos do motor. O teste de CPU compara Auto, 2, 4 e 6 threads em uma entrada sintética do modelo de limpeza. A recomendação considera apenas resultados com pixels idênticos ao padrão nesse teste, e não garante o mesmo ganho em OCR ou tradução. A escolha só se aplica ao próximo lote; Automático mantém a configuração anterior.
