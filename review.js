@@ -42,7 +42,7 @@
     overlay.className = "review-overlay";
     overlay.innerHTML = `<div class="review-header"><div><strong>Revisar página</strong><small>Edite o texto ou corrija a arte antes de salvar.</small></div><div><button id="review-zoom-out" aria-label="Diminuir zoom">−</button><button id="review-zoom-reset">100%</button><button id="review-zoom-in" aria-label="Aumentar zoom">+</button><button id="review-cancel">Cancelar</button><button id="review-save" class="review-primary">Salvar revisão</button></div></div>
       <div class="review-body"><div class="review-stage"><canvas id="review-canvas"></canvas></div><aside class="review-panel">
-      <h3>Falas</h3><label>Selecionar região<select id="review-region"></select></label>
+      <h3>Falas</h3><label><input type="checkbox" id="remember-corrections" checked> Reutilizar minhas correções nesta obra</label><p class="review-hint">Somente falas alteradas serão lembradas, para o mesmo texto e idioma. Gerencie em Ajustes.</p><label>Selecionar região<select id="review-region"></select></label>
       <label>Tradução<textarea id="review-text" rows="5"></textarea></label><div id="review-original-text" class="review-hint"></div>
       <div class="review-grid"><label>Esquerda<input id="review-x" type="number" min="0"></label><label>Topo<input id="review-y" type="number" min="0"></label><label>Largura<input id="review-w" type="number" min="1"></label><label>Altura<input id="review-h" type="number" min="1"></label></div>
       <label>Tamanho máximo da fonte<input id="review-font" type="number" min="5" max="300"></label>
@@ -52,6 +52,11 @@
       <p class="review-hint">A restauração pode trazer letras originais junto com a arte. Pinte apenas onde for necessário.</p><div id="review-status" role="status"></div></aside></div>`;
     document.body.appendChild(overlay);
     const el = (selector) => overlay.querySelector(selector);
+    if (info.memoryAvailable === false) {
+      el('#remember-corrections').checked = false;
+      el('#remember-corrections').disabled = true;
+      el('#remember-corrections').closest('label').insertAdjacentText('afterend', 'Esta tradução antiga não tem idioma registrado. Processe a página novamente para usar a memória.');
+    }
     const canvas = el("#review-canvas"),
       ctx = canvas.getContext("2d");
     canvas.width = clean.naturalWidth;
@@ -82,7 +87,7 @@
       ? regions
           .map(
             (r, i) =>
-              `<option value="${i}">Fala ${i + 1}${r.overflow ? " · não coube" : ""}</option>`,
+              `<option value="${i}">Fala ${i + 1}${r.overflow || r.reasons?.length ? " · conferir" : ""}</option>`,
           )
           .join("")
       : "<option>Nenhuma fala detectada</option>";
@@ -192,8 +197,8 @@
       el("#review-h").value = y2 - y;
       el("#review-font").value = r.font_size || 20;
       el("#review-original-text").textContent = r.original_text
-        ? "Reconhecido: " + r.original_text
-        : "";
+        ? "Reconhecido: " + r.original_text + (r.reasons?.length ? ' · Conferir: ' + r.reasons.join('; ') : '')
+        : 'Texto não reconhecido. Confira o original e preencha a tradução.';
     }
     function updateRegion() {
       const r = regions[selected];
@@ -329,6 +334,7 @@
           clean: base.toDataURL("image/png"),
           regions,
           hasOverflow: remaining > 0,
+          remember: el('#remember-corrections').checked,
         });
         close();
       } catch (error) {

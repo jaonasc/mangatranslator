@@ -130,17 +130,24 @@ class TranslateText:
         if any(region.original_text is None for region in regions):
             raise ValueError("Text regions must be recognized before they are translated")
         translations = None
+        memory = context.artifacts.get('translation_memory', {})
+        remembered = {i: memory[r.original_text.strip()] for i, r in enumerate(regions)
+                      if r.original_text and isinstance(memory.get(r.original_text.strip()), str) and memory[r.original_text.strip()].strip()}
         if os.environ.get("QUADRO_CONTEXTUAL") == "1" and isinstance(self.translator, NllbTranslator):
             direction = os.environ.get("QUADRO_READING_DIRECTION")
             right_to_left = direction == "rtl" if direction in ("ltr", "rtl") else self.translator.options.source_language == Language.JA
             order = [i for i in reading_order(regions, right_to_left, context.artifacts.get("image"))
-                     if regions[i].original_text]
+                     if regions[i].original_text and i not in remembered]
             if order:
                 texts = [regions[i].original_text for i in order]
                 language = self.translator.options.source_language.value
                 values = translate_gemma(texts, language) if os.environ.get("QUADRO_TRANSLATOR") == "gemma" else translate_page(texts, language)
                 if values is not None:
                     translations = {index: value for index, value in zip(order, values, strict=True)}
+        translations = {**(translations or {}), **remembered}
+        context.artifacts['memory_hits'] = len(remembered)
+        if remembered:
+            logger.info('Human correction memory reused: %s', len(remembered))
         regions = [
             dataclasses.replace(region, translated_text=((translations.get(index) or self._translate(region.original_text)) if translations is not None
                                                          else self._translate(region.original_text)))

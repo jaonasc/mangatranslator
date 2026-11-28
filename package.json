@@ -1,9 +1,12 @@
 {
   "name": "imgtraduto",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "",
   "main": "main.js",
   "scripts": {
+    "test": "node --test test-memory.cjs test-diagnostics.cjs && node test-recovery.cjs",
+    "test:ui": "node test-quality-ui.cjs",
+    "build:test": "electron-builder --win --dir --config.directories.output=dist-teste",
     "start": "electron .",
     "build": "electron-builder --win --dir",
     "build:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File preparar-instalador.ps1"
@@ -14,7 +17,8 @@
   "type": "commonjs",
   "devDependencies": {
     "electron": "^45.3.2",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.65.1"
   },
   "build": {
     "appId": "br.local.quadro",
@@ -22,6 +26,8 @@
     "files": [
       "main.js",
       "queue-state.js",
+      "correction-store.js",
+      "engine-diagnostics.js",
       "preload.js",
       "renderer.js",
       "index.html",

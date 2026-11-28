@@ -143,7 +143,14 @@ def _translate_batch(texts: list[str], language: str) -> list[str] | None:
 
 def translate_gemma(texts: list[str], language: str) -> list[str | None]:
     """Translate every region individually with the local TranslateGemma model."""
-    return [_gemma_one(normalize_dialogue(text, language), language) for text in texts]
+    cache = {}
+    result = []
+    for text in texts:
+        normalized = normalize_dialogue(text, language)
+        if normalized not in cache:
+            cache[normalized] = _gemma_one(normalized, language)
+        result.append(cache[normalized])
+    return result
 
 
 def _gemma_one(text: str, language: str) -> str | None:

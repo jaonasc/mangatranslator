@@ -2,6 +2,10 @@ const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
+const { CorrectionStore } = require('./correction-store');
+const corrections = () => new CorrectionStore(path.join(app.getPath('userData'), 'corrections.json'));
+let setupStatus = 'Nenhum download em andamento.';
+let gpuNames = 'Consultando GPU...';
 let window,
   state,
   running = false,
@@ -220,6 +224,7 @@ async function processQueue() {
         source: sourceLanguage,
         translator,
         direction: b.direction || (sourceLanguage === "ja" ? "rtl" : "ltr"),
+        memory: corrections().forJob(b.id, sourceLanguage),
       });
       const message = response.log || "";
       const timings = [
@@ -228,18 +233,24 @@ async function processQueue() {
         ),
       ].map((m) => ({ step: m[1], seconds: Number(m[2]) }));
       state.diagnostics = { file: path.basename(f), timings, at: Date.now() };
+      state.performanceHistory = [...(state.performanceHistory || []), state.diagnostics].slice(-50);
+      state.diagnostics.providers = response.providers || [];
       const code = response.ok ? 0 : -1;
       let result = path.join(out, path.basename(f));
       c.pages[f] =
         code === 0 && fs.existsSync(result)
           ? /Text translated page=.* text=\S/.test(message)
             ? {
-                status: message.includes("QUADRO_OVERFLOW")
+                status: message.includes("QUADRO_OVERFLOW") || response.review?.length
                   ? "revisar"
                   : "concluída",
                 output: result,
-                message: message.includes("QUADRO_OVERFLOW")
+                message: response.review?.length
+                  ? `Conferir ${response.review.length} fala(s): ${[...new Set(response.review.flatMap(r => r.reasons))].join('; ')}`
+                  : message.includes("QUADRO_OVERFLOW")
                   ? "Texto não coube; revise a página"
+                  : response.memory_hits
+                    ? `${response.memory_hits} correção(ões) humana(s) reutilizada(s); demais falas processadas pelo motor`
                   : message.includes("Contextual model used successfully") ||
                       message.includes("TranslateGemma used successfully")
                     ? message.includes("using standard translator")
@@ -288,6 +299,12 @@ async function processQueue() {
   }
 }
 app.whenReady().then(() => {
+  const hardware = spawn('powershell.exe', ['-NoProfile','-Command','(Get-CimInstance Win32_VideoController).Name -join "; "'], {windowsHide:true});
+  let hardwareText='';
+  hardware.stdout.on('data', d => hardwareText += d.toString());
+  const publishHardware = () => { if (window && !window.isDestroyed()) window.webContents.send('hardware-status', gpuNames); };
+  hardware.on('error', () => {gpuNames='Não foi possível consultar a GPU';publishHardware();});
+  hardware.on('close', () => {gpuNames=hardwareText.trim() || 'GPU não identificada';publishHardware();});
   const installedEngine = path.join(app.getPath("userData"), "motor");
   if (
     app.isPackaged &&
@@ -352,6 +369,9 @@ app.whenReady().then(() => {
   });
   window.loadFile("index.html");
   ipcMain.handle("get", () => state);
+  ipcMain.handle('memory-list', (_, bid) => corrections().list(bid));
+  ipcMain.handle('memory-edit', (_, bid, id, text) => corrections().edit(bid, id, text));
+  ipcMain.handle('memory-remove', (_, bid, id) => corrections().remove(bid, id));
   ipcMain.handle("import", async () => {
     const r = await dialog.showOpenDialog(window, {
       properties: ["openDirectory", "multiSelections"],
@@ -592,6 +612,9 @@ app.whenReady().then(() => {
         path.join(engine, "llm-model/qwen2.5-3b-instruct-q4_k_m.gguf"),
       ),
       engine,
+      ...require('./engine-diagnostics').inspectEngine(engine, state.source, state.translator || 'gemma'),
+      setupStatus,
+      gpuNames,
     };
   });
   let preparingEngine = false;
@@ -619,11 +642,13 @@ app.whenReady().then(() => {
             windowsHide: true,
             env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
           });
-          const update = (data) =>
+          const update = (data) => {
+            setupStatus = data.toString('utf8').trim().slice(-350);
             window.webContents.send(
               "setup-progress",
               data.toString("utf8").trim().slice(-350),
             );
+          };
           task.stdout.on("data", update);
           task.stderr.on("data", update);
           task.on("error", (e) => {
@@ -632,13 +657,16 @@ app.whenReady().then(() => {
           });
           task.on("close", resolve);
         });
-        if (code !== 0)
+        if (code !== 0) {
+          setupStatus = 'Download interrompido. Tente novamente para retomar.';
           return {
             ok: false,
             message:
               "Falha no download. Verifique a conexão e tente novamente para retomar.",
           };
+        }
       }
+      setupStatus = 'Downloads concluídos.';
       return {
         ok: true,
         message: "Modelos preparados. A tradução já pode ser iniciada.",
@@ -670,6 +698,7 @@ app.whenReady().then(() => {
       return null;
     return {
       output: base,
+      memoryAvailable: ['en','ja','ko','zh'].includes(page.source || JSON.parse(fs.readFileSync(base + '.review.json', 'utf8')).source_language),
       metadata: JSON.parse(fs.readFileSync(base + ".review.json", "utf8")),
       clean: base + ".clean.png",
       baseline: fs.existsSync(base + ".baseline.png")
@@ -711,6 +740,7 @@ app.whenReady().then(() => {
     }
     const finalImage = png(data.image),
       cleanImage = png(data.clean);
+    const previous = JSON.parse(fs.readFileSync(expected + '.review.json', 'utf8'));
     const outDir = path.join(outputDir(b, c), require("crypto").randomUUID());
     fs.mkdirSync(outDir, { recursive: true });
     const target = path.join(outDir, path.parse(source).name + ".png");
@@ -725,15 +755,21 @@ app.whenReady().then(() => {
     );
     fs.writeFileSync(
       target + ".review.json",
-      JSON.stringify({ version: 1, regions: data.regions }),
+      JSON.stringify({ version: 1, source_language: page.source || previous.source_language, regions: data.regions }),
     );
     c.pages[source] = {
+      source: page.source || previous.source_language,
+      translator: page.translator,
       status: data.hasOverflow ? "revisar" : "revisada",
       output: target,
       message: data.hasOverflow
         ? "Há falas que ainda não cabem"
         : "Revisada manualmente",
     };
+    if (data.remember !== false) {
+      try { corrections().learn(bid, page.source || previous.source_language, previous.regions || [], data.regions); }
+      catch (error) { c.pages[source].message += ' · Revisão salva, mas não foi possível guardar a correção na memória: ' + error.message; }
+    }
     send();
     return target;
   });

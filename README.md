@@ -1,69 +1,164 @@
-<div align="center">
-
 # ◫ Quadro
 
-**Sua biblioteca de HQs e mangás, com tradução local para português.**
+**Biblioteca, tradução local e revisão de HQs e mangás para português.**
 
-Organize capítulos, acompanhe traduções em lote e leia suas páginas em uma interface feita para o computador.
-
-![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-4057c5?style=flat-square)
-![Processamento local](https://img.shields.io/badge/processamento-local-43a77c?style=flat-square)
-![Status](https://img.shields.io/badge/status-em%20desenvolvimento-f0a646?style=flat-square)
-
-</div>
+Aplicativo desktop para Windows 10/11 de 64 bits · Versão 1.3.0 · Em desenvolvimento
 
 ![Biblioteca do Quadro](docs/biblioteca.png)
 
-## A sua coleção, em ordem
+O Quadro organiza capítulos, traduz imagens no computador e oferece um leitor com comparação entre original e tradução. Você pode revisar as falas e a arte, salvar novas versões e reutilizar suas próprias correções nas traduções seguintes.
 
-- Importe imagens PNG, JPEG, WebP ou AVIF, ou pastas de obras e capítulos. Os nomes são ordenados naturalmente, como `1`, `2` e `10`, e a ordem pode ser ajustada.
-- Escolha o idioma original e coloque capítulos na fila. Durante o lote, o motor e os modelos permanecem carregados para evitar reinicializações a cada página ou fala. A barra mostra a etapa atual, tempo decorrido, estimativa após duas páginas e eventuais erros; os originais são preservados.
-- Leia a página traduzida, compare com o original e escolha ajuste à largura ou à tela e o sentido de leitura. O leitor oferece tela cheia, leitura contínua, zoom, cor de fundo e retorno à última página. O tema escuro pode ser ativado na barra lateral.
-- Em **Revisar página**, edite as falas, ajuste caixa e fonte e corrija a arte com zoom e pincéis de restauração, limpeza e cor. É possível desfazer a última pincelada. Se o texto ainda não couber, salve para revisão: o original continua visível e a tradução completa fica guardada para depois.
-- Revisões são salvas em uma nova versão; traduções antigas precisam ser processadas novamente para gerar os dados usados pelo editor.
-- Exporte os resultados por capítulo. Páginas sem texto detectado ou com texto que não coube são sinalizadas para revisão.
+## Funcionalidades
 
-O motor também tenta reconhecer texto sobre a arte e em áreas sem balões. A detecção de quadros por espaços e a detecção de balões são heurísticas e podem falhar em páginas complexas.
+- Importação de imagens PNG, JPEG, WebP e AVIF e pastas de obras e capítulos, com ordenação natural e ajuste manual da ordem.
+- Tradução de inglês, japonês, coreano e chinês para português brasileiro. Escolha o idioma original antes de colocar páginas na fila.
+- Fila com progresso por etapa, pausa, recuperação de pendências e tentativa novamente das páginas com erro. Os modelos permanecem carregados durante o lote.
+- Leitor com comparação lado a lado, zoom, tela cheia, leitura contínua, sentido de leitura e retorno à última página.
+- Editor de falas, caixas e fonte, com pincéis para restauração da arte, limpeza e pintura. Revisões são salvas como uma nova versão.
+- Memória local de correções humanas por obra e idioma, editável em Ajustes.
+- Alertas para regiões sem OCR, tradução ausente, caracteres CJK restantes, texto igual ao original e tradução que não coube. Páginas sem texto traduzido também são sinalizadas.
+- Diagnóstico de componentes, espaço livre, downloads parciais e histórico dos tempos por etapa das últimas 50 páginas.
+- Exportação das imagens traduzidas por capítulo.
 
-## Como funciona
+## Executável local sem instalação
 
-O Quadro combina detecção de regiões de texto, OCR, tradução local, reconstrução da área e composição da página. Usa manga-ocr para japonês e PaddleOCR para inglês, coreano e chinês; no Windows, usa Tesseract para inglês quando disponível. O TranslateGemma é o modelo padrão. O Qwen traduz grupos de falas com contexto, e o NLLB também pode ser escolhido ou servir como alternativa quando uma resposta não é válida.
+Depois de gerar a pasta de testes, abra:
 
-A tradução é automática: letras pequenas, texto vertical, onomatopeias e imagens de baixa resolução podem produzir erros. Confira as páginas no leitor antes de considerar uma tradução revisada. O modelo NLLB incluído na configuração é distribuído para **uso não comercial**.
+```text
+dist-teste/win-unpacked/Quadro.exe
+```
 
-## Instalação no Windows
+Mantenha os outros arquivos de `win-unpacked` juntos do executável. Essa versão usa o motor e os modelos em `motor`, dentro deste projeto. Copiar apenas o `.exe` para outro computador não é suficiente.
 
-Execute `Quadro-Instalador-1.2.1.exe`, escolha a pasta de instalação e abra o Quadro pelo atalho criado. O instalador inclui o aplicativo e um motor Python portátil; **os modelos não estão dentro do instalador**. Na primeira abertura, acesse **Ajustes → Baixar e preparar modelos**. O download exige conexão à internet e vários gigabytes de espaço. Downloads interrompidos podem ser retomados pelo mesmo botão. O programa verifica os componentes do idioma selecionado em Ajustes.
+Para gerar novamente após alterar o código:
 
-Os dados e modelos são mantidos na pasta de dados do usuário; uma instalação existente que já tenha uma pasta do motor configurada continua usando essa pasta. Em **Ajustes**, é possível selecionar outro motor. Os modelos de tradução padrão são baixados nessa preparação. Depois de concluída, o processamento é local.
+```powershell
+npm run build:test
+```
 
-Para compilar o aplicativo a partir do código-fonte, no Windows 10/11 de 64 bits com [Node.js](https://nodejs.org/) e [uv](https://docs.astral.sh/uv/getting-started/installation/), execute `.\preparar.ps1`. Para gerar o instalador, após preparar o ambiente, execute `npm run build:installer`. O script baixa e verifica o Python portátil e utiliza as dependências já instaladas em `motor/.venv`.
+Executáveis e modelos pesados não fazem parte do Git. Este README documenta o código atual; não presume que um instalador dessa versão esteja publicado nas Releases.
 
-Para desenvolvimento, use `npm start`. Para executar os testes do motor:
+## Preparar o projeto depois de clonar
+
+Requisitos: Windows 10/11 de 64 bits, [Node.js](https://nodejs.org/), [uv](https://docs.astral.sh/uv/getting-started/installation/), conexão para baixar dependências e modelos e vários gigabytes livres. Os componentes nativos do motor exigem o Microsoft Visual C++ Redistributable x64.
+
+Na pasta do projeto:
+
+```powershell
+.\preparar.ps1
+```
+
+O script prepara o ambiente Python, baixa os modelos configurados e o llama.cpp, instala as dependências do aplicativo e gera a versão em `dist/win-unpacked`. Para desenvolver a interface:
+
+```powershell
+npm start
+```
+
+Para reconstruir somente o ambiente Python:
 
 ```powershell
 cd motor
-uv run python -m unittest discover tests
+uv sync --locked
 ```
 
-O seletor no topo define o idioma original **antes** de enviar páginas à fila. Inglês, japonês, coreano e chinês estão disponíveis. A qualidade varia conforme o idioma e a imagem.
+Uma `.venv` copiada de outro Windows pode apontar para um Python que não existe mais. Reconstrua o ambiente em vez de considerá-lo portátil.
 
-## Tecnologias e créditos
+## Modelos e processamento
 
-Interface em Electron. Motor adaptado de [M3MONs/manga-translation](https://github.com/M3MONs/manga-translation), distribuído sob MIT. A tradução contextual usa [llama.cpp](https://github.com/ggml-org/llama.cpp) e [Qwen2.5](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF) e [TranslateGemma](https://huggingface.co/google/translategemma-4b-it) com [conversão GGUF](https://huggingface.co/SandLogicTechnologies/translategemma-4b-it-GGUF). A detecção, o OCR e a reconstrução usam modelos de seus respectivos autores; consulte [motor/README.md](motor/README.md) para as fontes. Os projetos [Koharu](https://github.com/mvanhorn/koharu) e [ocrTranslate](https://github.com/PureChocolate/ocrTranslate) inspiraram o tratamento de contexto e ordem de leitura.
+O fluxo é **detecção → OCR → tradução → limpeza → composição → salvamento**.
 
-Veja a [comparação exploratória dos modelos](docs/comparacao.md).
+| Etapa | Componentes |
+| --- | --- |
+| Detecção | comic-text-detector ONNX |
+| OCR japonês | manga-ocr ONNX |
+| OCR inglês, coreano e chinês | PaddleOCR ONNX; inglês pode usar Tesseract quando disponível |
+| Tradução padrão | TranslateGemma 4B, GGUF Q4_K_M |
+| Tradução de grupos de falas | Qwen2.5 3B Instruct, GGUF Q4_K_M |
+| Alternativa de tradução | NLLB-200 distilled 600M ONNX |
+| Limpeza | LaMa ONNX |
+| Fontes | Noto Sans e Noto Sans CJK |
 
-Os pesos e fontes são baixados separadamente e têm licenças próprias. O NLLB-200 está sob CC BY-NC 4.0. Dados da biblioteca e imagens pessoais permanecem no computador e não fazem parte deste repositório.
+Listas de download: `motor/downloads.json`, `motor/gemma-model/downloads.json` e `motor/llm-model/downloads.json`. Em Ajustes, **Baixar e preparar modelos** aproveita arquivos concluídos e permite retomar downloads interrompidos.
 
-## Retomada e diagnóstico
+A estimativa em Ajustes cobre os pesos ausentes do idioma/modelo selecionado. A preparação atual baixa todos os modelos configurados; a estimativa não inclui todos os idiomas, o runtime ou arquivos temporários. Reserve espaço adicional. Encontrar um arquivo não comprova sua integridade nem garante que o Python inicia.
 
-Ao reabrir, o Quadro oferece retomar as páginas pendentes. Uma página interrompida é reiniciada desde o começo; páginas concluídas e versões anteriores são preservadas. Falhas podem ser recolocadas na fila separadamente.
+Depois da preparação, imagens e tradução são processadas localmente. Este pacote usa CPU para ONNX e llama.cpp. Identificar uma GPU no diagnóstico não ativa aceleração automaticamente. A GPU AMD integrada da máquina de desenvolvimento não foi habilitada para inferência.
 
-Em Ajustes, consulte os tempos por etapa da última página e a lista de arquivos do motor. O teste de CPU compara Auto, 2, 4 e 6 threads em uma entrada sintética do modelo de limpeza. A recomendação considera apenas resultados com pixels idênticos ao padrão nesse teste, e não garante o mesmo ganho em OCR ou tradução. A escolha só se aplica ao próximo lote; Automático mantém a configuração anterior.
+## Memória de correções humanas
 
-## Avaliação de layouts
+1. Traduza uma página e abra **Revisar página** no leitor.
+2. Corrija uma tradução e mantenha **Reutilizar minhas correções nesta obra** marcado ao salvar.
+3. Quando o mesmo texto original aparecer novamente na mesma obra e idioma, a correção poderá ser reutilizada antes de chamar o modelo.
+4. Em **Ajustes → Memória de correções**, escolha a obra para editar ou apagar entradas.
 
-`cd motor; .venv\Scripts\python.exe qa_layouts.py` gera páginas sintéticas com textos conhecidos, varia posições, contraste e presença de balões, e executa o pipeline real com TranslateGemma. As imagens e o relatório ficam em `motor/output-layout-qa`. Uma página local `test-upscaled.png`, quando presente, também é avaliada, sem ser incluída no repositório.
+Somente falas cujo texto você alterou são lembradas. O pareamento é exato após remover espaços nas extremidades. A memória não retreina os pesos, não aprende traduções de frases diferentes e não é compartilhada entre obras ou idiomas. Uma fala idêntica ainda pode ter outro sentido em outro contexto.
 
-Para executar as regressões semânticas com os pesos locais, defina `QUADRO_MODEL_TESTS=1` e execute a suíte. Esses testes são complementares à revisão humana: detecção completa não garante fidelidade de tradução em toda obra.
+Páginas antigas sem registro do idioma original precisam ser processadas novamente antes de guardar correções. Se a memória não puder ser escrita, a revisão continua sendo salva e recebe uma mensagem sobre o problema.
+
+## Seus dados
+
+A biblioteca, as traduções e `corrections.json` ficam na pasta de dados do usuário do aplicativo. A biblioteca referencia as imagens originais; movê-las ou apagá-las pode impedir sua abertura. As traduções e revisões são salvas separadamente dos originais.
+
+O repositório não inclui biblioteca pessoal, imagens importadas, modelos baixados ou executáveis. Mantenha uma cópia dos seus dados antes de formatar ou trocar de computador.
+
+## Testes
+
+Testes rápidos do aplicativo:
+
+```powershell
+npm test
+```
+
+Suíte do motor:
+
+```powershell
+cd motor
+.venv\Scripts\python.exe -m unittest discover tests
+```
+
+Testes opcionais com o TranslateGemma real, exigindo os pesos locais:
+
+```powershell
+cd motor
+$env:QUADRO_MODEL_TESTS = "1"
+.venv\Scripts\python.exe -m unittest discover -s tests -p test_translation_fidelity.py
+```
+
+Avaliação de layouts com o pipeline real:
+
+```powershell
+cd motor
+.venv\Scripts\python.exe qa_layouts.py
+```
+
+Os casos sintéticos incluem inglês, japonês, coreano, chinês, texto vertical e layouts complexos. Resultados ficam em `motor/output-layout-qa`. Consulte `detection_complete`, `empty_ocr` e `review_flags`: terminar uma execução não significa encontrar ou traduzir corretamente todas as falas.
+
+Depois de gerar os casos e preparar os modelos, `npm run test:ui` verifica fila real, revisão, reutilização de correções, edição/exclusão da memória e persistência em um perfil temporário. `node test-legacy-review.cjs` exige também a saída do caso `01-staggered` e verifica páginas antigas no executável de testes.
+
+Na validação da versão 1.3.0, a suíte Python executou 210 testes, com dois testes de modelo ignorados na execução padrão; ambos passaram separadamente com os pesos reais. Os casos sintéticos de coreano (2 falas), frases chinesas (2), japonês vertical (2) e layout complexo em inglês (5) tiveram detecção completa. **Palavras chinesas muito curtas também foram testadas e não foram detectadas naquele caso.**
+
+## Limitações
+
+A detecção de quadros, a ordem de leitura e os balões têm heurísticas. Letras pequenas, efeitos sonoros, arte complexa e imagens ruins podem gerar erros. Alertas não certificam qualidade semântica e não identificam todo texto que o detector deixou de encontrar. Revise as páginas antes de considerá-las prontas.
+
+O histórico registra tempos reais por etapa; não é um benchmark controlado. TranslateGemma evita inferências repetidas para falas idênticas na mesma página, e correções humanas podem evitar novas inferências. Não há promessa de um ganho fixo de velocidade.
+
+## Estrutura e distribuição
+
+| Arquivo/pasta | Responsabilidade |
+| --- | --- |
+| `main.js`, `preload.js` | Electron, arquivos, fila e comunicação com o motor |
+| `renderer.js`, `review.js`, `style.css` | Biblioteca, leitor, ajustes e editor |
+| `correction-store.js` | Persistência das correções |
+| `engine-diagnostics.js` | Arquivos do motor e espaço livre |
+| `motor/src/manga_translation` | Pipeline Python e worker persistente |
+| `motor/tests` | Testes do motor |
+| `motor/qa_layouts.py` | Avaliação de layouts e idiomas |
+
+`npm run build` gera o aplicativo em uma pasta. `npm run build:test` usa uma pasta própria de testes. `npm run build:installer` prepara o motor Python portátil e gera o instalador; os modelos são baixados separadamente. A geração do instalador exige o ambiente já preparado.
+
+## Créditos e licenças
+
+Motor adaptado de [M3MONs/manga-translation](https://github.com/M3MONs/manga-translation), sob MIT. Tradução local com [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen2.5](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF) e [TranslateGemma](https://huggingface.co/google/translategemma-4b-it), com [conversão GGUF](https://huggingface.co/SandLogicTechnologies/translategemma-4b-it-GGUF). [Koharu](https://github.com/mvanhorn/koharu) e [ocrTranslate](https://github.com/PureChocolate/ocrTranslate) inspiraram aspectos de contexto e ordem de leitura.
+
+Modelos, fontes e dependências têm licenças próprias. **O NLLB-200 configurado usa CC BY-NC 4.0, com restrição a uso não comercial.** Consulte [motor/README.md](motor/README.md) e a [comparação exploratória dos modelos](docs/comparacao.md).

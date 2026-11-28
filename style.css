@@ -365,6 +365,22 @@ header {
   font-size: 10px;
   padding-bottom: 4px;
 }
+.memory-entry {
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid var(--border, #d5d9e5);
+  border-radius: 8px;
+}
+.memory-entry textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  padding: 8px;
+}
 .settings-card {
   background: white;
   border: 1px solid #e9ebf1;

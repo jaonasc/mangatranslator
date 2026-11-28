@@ -25,6 +25,8 @@ class SavePage:
             context.artifacts["review_clean"].save(str(path) + ".clean.png")
             context.artifacts["image"].save(str(path) + ".original.png")
             metadata = {"version": 1, "regions": context.artifacts["review_regions"]}
+            if 'source_language' in context.artifacts:
+                metadata['source_language'] = context.artifacts['source_language']
             Path(str(path) + ".review.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
         context.artifacts["output_path"] = path
 

@@ -41,7 +41,7 @@ class PageWorker:
         os.environ['QUADRO_TRANSLATOR'] = translator
         os.environ['QUADRO_PERSISTENT_LLM'] = '1'
         os.environ['QUADRO_READING_DIRECTION'] = job.get('direction', 'ltr')
-        context = PageContext(path, {'output_dir': output})
+        context = PageContext(path, {'output_dir': output, 'translation_memory': job.get('memory', {}), 'source_language': source.value})
         capture = io.StringIO()
         handler = logging.StreamHandler(capture)
         handler.setLevel(logging.INFO)
@@ -54,7 +54,10 @@ class PageWorker:
             root.addHandler(progress_handler)
         try:
             asyncio.run(self.pipeline.run(context))
-            return {'ok': True, 'log': capture.getvalue()}
+            return {'ok': True, 'log': capture.getvalue(), 'memory_hits': context.artifacts.get('memory_hits', 0), 'review': [
+                {'index': i, 'reasons': r.get('reasons', [])}
+                for i, r in enumerate(context.artifacts.get('review_regions', [])) if r.get('reasons')],
+                'providers': ['CPUExecutionProvider']}
         except Exception:
             logging.exception('Page worker failed')
             return {'ok': False, 'log': capture.getvalue()}

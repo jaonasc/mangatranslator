@@ -1,6 +1,9 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("api", {
   get: () => ipcRenderer.invoke("get"),
+  memoryList: (bid) => ipcRenderer.invoke('memory-list', bid),
+  memoryEdit: (bid, id, text) => ipcRenderer.invoke('memory-edit', bid, id, text),
+  memoryRemove: (bid, id) => ipcRenderer.invoke('memory-remove', bid, id),
   import: () => ipcRenderer.invoke("import"),
   importFiles: () => ipcRenderer.invoke("import-files"),
   direction: (a, b) => ipcRenderer.invoke("direction", a, b),
@@ -16,6 +19,7 @@ contextBridge.exposeInMainWorld("api", {
   engineStatus: () => ipcRenderer.invoke("engine-status"),
   prepareModels: () => ipcRenderer.invoke("prepare-models"),
   onSetupProgress: (cb) => ipcRenderer.on("setup-progress", (_, text) => cb(text)),
+  onHardware: (cb) => ipcRenderer.on('hardware-status', (_, text) => cb(text)),
   reviewLoad: (a, b, c) => ipcRenderer.invoke("review-load", a, b, c),
   reviewSave: (a, b, c, d, e) =>
     ipcRenderer.invoke("review-save", a, b, c, d, e),

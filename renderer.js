@@ -174,7 +174,7 @@ function render() {
       c.files
         .map(
           (f, i) =>
-            `<div class="page"><button class="page-preview" data-page="${i}"><img src="${fileUrl(c.pages[f]?.output || f)}"><b>${esc(f.split(/[\\/]/).pop())}</b><small>${esc(c.pages[f]?.status || "Original")}</small></button><div class="reorder"><button data-move="${i}" data-direction="-1" aria-label="Mover página para trás">←</button><button data-move="${i}" data-direction="1" aria-label="Mover página para frente">→</button></div></div>`,
+              `<div class="page"><button class="page-preview" data-page="${i}"><img src="${fileUrl(c.pages[f]?.output || f)}"><b>${esc(f.split(/[\\/]/).pop())}</b><small>${esc(c.pages[f]?.status || "Original")}</small>${c.pages[f]?.status==='revisar'?`<small class="review-error">${esc(c.pages[f].message || 'Conferir tradução')}</small>`:''}</button><div class="reorder"><button data-move="${i}" data-direction="-1" aria-label="Mover página para trás">←</button><button data-move="${i}" data-direction="1" aria-label="Mover página para frente">→</button></div></div>`,
         )
         .join("") +
       "</div>";
@@ -216,12 +216,30 @@ function render() {
       html;
   if (view === "settings") {
     const diagnostic = state.diagnostics;
+    const samples = state.performanceHistory || [];
+    const totals = {};
+    for (const sample of samples) for (const t of sample.timings || []) totals[t.step] = (totals[t.step] || 0) + t.seconds;
+    const slowest = Object.entries(totals).sort((a,b)=>b[1]-a[1]);
+    html += `<div class="settings-card"><h3>Memória de correções</h3><p>Correções humanas são reutilizadas para o mesmo texto e idioma dentro da obra. Não retreina o modelo. Você pode editar ou apagar cada correção.</p><label class="field">Obra<select id="memory-book"><option value="">Escolha uma obra</option>${state.books.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label><div id="memory-entries"></div></div>`;
+    html += `<div class="settings-card"><h3>Histórico de desempenho</h3><p>Últimas ${samples.length} páginas (até 50). Tempo acumulado por etapa:</p>${slowest.map(([step,seconds])=>`<p>${esc(step)}: ${seconds.toFixed(2)}s</p>`).join('') || '<p>Traduza páginas para medir o desempenho real.</p>'}<p id="gpu-status">Consultando GPU...</p><p>Backend da última página: ${esc(diagnostic?.providers?.join(', ') || 'ainda não medido')}. A tradução llama.cpp usa CPU. GPU requer um backend compatível e validação antes da ativação.</p></div>`;
     html += `<div class="settings-card"><h3>Desempenho e diagnóstico</h3><label class="field">Processamento ONNX na CPU<select id="cpu-threads"><option value="0">Automático (padrão)</option><option value="2">2 threads</option><option value="4">4 threads</option><option value="6">6 threads</option></select></label><p class="muted">Aplicado ao próximo lote. Mantém os modelos e a resolução. O teste compara a limpeza em uma imagem sintética, não a tradução completa.</p><button class="button secondary" id="benchmark">Comparar configurações</button><p id="benchmark-status" class="muted"></p>${state.benchmark?.rows ? `<table><tr><th>Threads</th><th>Tempo médio</th><th>Pixels iguais ao padrão</th></tr>${state.benchmark.rows.map((r) => `<tr><td>${r.threads || "Auto"}</td><td>${r.seconds.toFixed(2)}s</td><td>${r.equivalent ? "Sim" : "Não"}</td></tr>`).join("")}</table><p>Mais rápida entre as equivalentes no teste: ${state.benchmark.recommended || "Automático"}. Valide também com suas páginas antes de adotar.</p>` : ""}<h3>Última página: ${esc(diagnostic?.file || "nenhuma")}</h3>${diagnostic?.timings?.map((t) => `<p>${esc({ LoadImage: "Abrir imagem", NormalizeImage: "Normalizar", ConvertToRGB: "Converter cores", ResizeImage: "Ajustar tamanho", DetectText: "Detecção", RecognizeText: "OCR", TranslateText: "Tradução", EraseText: "Limpeza", RenderText: "Montagem", SavePage: "Salvar" }[t.step] || t.step)}: ${t.seconds.toFixed(2)}s</p>`).join("") || '<p class="muted">Os tempos aparecerão após uma tradução.</p>'}<details><summary>Arquivos do motor</summary><div id="model-files"></div></details></div>`;
   }
   $("#content").innerHTML = html;
   bind();
 }
 function bind() {
+  if ($('#memory-book')) $('#memory-book').onchange = async () => {
+    const bid=$('#memory-book').value, container=$('#memory-entries');
+    const entries=await api.memoryList(bid);
+    if (!container.isConnected || $('#memory-book').value!==bid) return;
+    container.innerHTML=entries.length ? entries.map(e=>`<div class="memory-entry"><p>${esc(e.language)} · ${esc(e.original)}</p><textarea data-memory-text="${esc(e.id)}" rows="2">${esc(e.text)}</textarea><button class="button secondary small" data-memory-save="${esc(e.id)}">Salvar correção</button><button class="button secondary small" data-memory-delete="${esc(e.id)}">Apagar</button></div>`).join('') : '<p>Nenhuma correção lembrada nesta obra.</p>';
+    container.querySelectorAll('[data-memory-save]').forEach(button=>button.onclick=async()=>{
+      try { await api.memoryEdit(bid,button.dataset.memorySave,container.querySelector(`[data-memory-text="${button.dataset.memorySave}"]`).value); button.textContent='Salva'; }catch(e){alert(e.message);}
+    });
+    container.querySelectorAll('[data-memory-delete]').forEach(button=>button.onclick=async()=>{
+      await api.memoryRemove(bid,button.dataset.memoryDelete);$('#memory-book').onchange();
+    });
+  };
   if ($("#search"))
     $("#search").oninput = (e) => {
       const q = e.target.value.toLocaleLowerCase("pt-BR");
@@ -340,10 +358,12 @@ function bind() {
   on("#resume", () => api.resume());
   if ($("#engine-status"))
     api.engineStatus().then((result) => {
+      if ($('#gpu-status')) $('#gpu-status').textContent='GPU detectada: '+result.gpuNames;
+      if ($('#setup-progress')) $('#setup-progress').textContent=result.setupStatus;
       if ($("#engine-status"))
-        $("#engine-status").textContent = result.ready
+        $("#engine-status").textContent = (result.ready
           ? `Componentes principais encontrados. TranslateGemma: ${result.gemma ? "instalado" : "ausente"} · Qwen: ${result.qwen ? "instalado" : "ausente"}.`
-          : "Faltam componentes para traduzir. Baixe os modelos ou selecione um motor existente.";
+          : `Faltam ${result.files.filter(f=>!f.present).length} componentes para o idioma/modelo selecionado. Consulte Arquivos do motor.`) + ` Espaço livre: ${result.freeBytes===null?'indisponível':(result.freeBytes/1073741824).toFixed(1)+' GiB'}. Download estimado dos pesos ausentes: ${(result.estimatedMissingBytes/1073741824).toFixed(2)} GiB (não inclui runtime, arquivos temporários e todos os idiomas). Downloads parciais: ${result.partialDownloads}.`;
     });
   on("#prepare-models", async () => {
     const button = $("#prepare-models");
@@ -543,4 +563,7 @@ document
 
 api.onSetupProgress((text) => {
   if ($("#setup-progress")) $("#setup-progress").textContent = text;
+});
+api.onHardware((text) => {
+  if ($('#gpu-status')) $('#gpu-status').textContent='GPU detectada: '+text;
 });

@@ -4,6 +4,8 @@
   "files": [
     "main.js",
     "queue-state.js",
+    "correction-store.js",
+    "engine-diagnostics.js",
     "preload.js",
     "renderer.js",
     "index.html",

@@ -15,6 +15,7 @@ from ..core.artifacts import get_output_image, get_text_regions
 from ..core.context import PageContext
 from ..core.regions import BoundingBox
 from ..core.step import Step, StepGroup
+from ..quality import review_reasons
 
 # Target languages whose script the Latin and Cyrillic font lacks.
 _CJK_LANGUAGES = {Language.ZH, Language.KO, Language.JA}
@@ -234,6 +235,11 @@ class RenderText:
         for region in regions:
             if region.translated_text is None:
                 raise ValueError("Text regions must be translated before their text is rendered")
+            reasons = review_reasons(region.original_text or '', region.translated_text or '')
+            if not region.translated_text:
+                review_regions.append({'text': '', 'original_text': region.original_text or '',
+                    'box': list(region.box.as_tuple()), 'source_box': list(region.box.as_tuple()),
+                    'font_size': self.options.min_font_size, 'overflow': False, 'reasons': reasons})
             if region.translated_text:
                 others = [other.box for other in regions if other is not region]
                 area = _render_area(gray, region.box, others)
@@ -248,7 +254,8 @@ class RenderText:
                     output.paste(original.crop(area.as_tuple()), area.as_tuple())
                 review_regions.append({"text": region.translated_text, "original_text": region.original_text or "",
                                        "box": list(area.as_tuple()), "source_box": list(region.box.as_tuple()),
-                                       "font_size": max(max_size, self.options.min_font_size), "overflow": not fitted})
+                                       "font_size": max(max_size, self.options.min_font_size), "overflow": not fitted,
+                                       "reasons": reasons + ([] if fitted else ['Texto não coube'])})
         context.artifacts["review_regions"] = review_regions
         context.artifacts["output_image"] = output
 
