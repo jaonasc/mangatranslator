@@ -216,6 +216,7 @@ function render() {
       html;
   if (view === "settings") {
     const diagnostic = state.diagnostics;
+    html += `<div class="settings-card"><h3>Contexto entre páginas</h3><label class="field"><span><input type="checkbox" id="cross-page-context" ${state.crossPageContext !== false ? 'checked' : ''}> Usar falas das duas páginas anteriores</span></label><p>TranslateGemma e Qwen podem usar falas anteriores do mesmo capítulo e idioma como referência para pronomes, gênero e tom. NLLB não usa essa referência. Páginas com alertas e traduções antigas sem ordem/idioma registrados são ignoradas. O contexto pode influenciar uma tradução incorretamente; desligue a opção para comparar.</p><button class="button secondary" id="save-context">Salvar opção de contexto</button><p id="context-status">Referência enviada na última página: ${diagnostic?.contextPairs || 0} falas anteriores. Correções humanas exatas continuam tendo prioridade.</p></div>`;
     const samples = state.performanceHistory || [];
     const totals = {};
     for (const sample of samples) for (const t of sample.timings || []) totals[t.step] = (totals[t.step] || 0) + t.seconds;
@@ -269,6 +270,7 @@ function bind() {
     let e = $(s);
     if (e) e.onclick = fn;
   };
+  on('#save-context', () => api.settings({source:state.source,translator:state.translator || 'gemma',enginePath:state.enginePath,threads:state.threads || 0,crossPageContext:$('#cross-page-context').checked}));
   on("#open-model-settings", () => {
     view = "settings";
     render();
@@ -390,6 +392,7 @@ function bind() {
   on("#save-settings", async () => {
     await api.settings({
       source: $("#source").value,
+      crossPageContext: $('#cross-page-context').checked,
       translator: $("#translator").value,
       enginePath: $("#engine-path").value,
       threads: Number($("#cpu-threads").value),

@@ -5,6 +5,7 @@
     "main.js",
     "queue-state.js",
     "correction-store.js",
+    "chapter-context.js",
     "engine-diagnostics.js",
     "preload.js",
     "renderer.js",

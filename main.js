@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
 const { CorrectionStore } = require('./correction-store');
+const { buildChapterContext } = require('./chapter-context');
 const corrections = () => new CorrectionStore(path.join(app.getPath('userData'), 'corrections.json'));
 let setupStatus = 'Nenhum download em andamento.';
 let gpuNames = 'Consultando GPU...';
@@ -169,6 +170,7 @@ async function processQueue() {
       const sourceLanguage = c.pages[f].source || state.source;
       const previousOutput = c.pages[f].output;
       const translator = c.pages[f].translator || state.translator || "gemma";
+      const contextEnabled = c.pages[f].crossPageContext ?? (state.crossPageContext !== false);
       const pageStarted = Date.now();
       if (state.progress) {
         state.progress.pageStarted = pageStarted;
@@ -179,6 +181,7 @@ async function processQueue() {
         source: sourceLanguage,
         translator,
         output: previousOutput,
+        crossPageContext: contextEnabled,
       };
       send();
       const engine = state.enginePath,
@@ -225,6 +228,7 @@ async function processQueue() {
         translator,
         direction: b.direction || (sourceLanguage === "ja" ? "rtl" : "ltr"),
         memory: corrections().forJob(b.id, sourceLanguage),
+        prior_dialogue: buildChapterContext(c, f, sourceLanguage, contextEnabled && translator !== 'nllb'),
       });
       const message = response.log || "";
       const timings = [
@@ -235,6 +239,7 @@ async function processQueue() {
       state.diagnostics = { file: path.basename(f), timings, at: Date.now() };
       state.performanceHistory = [...(state.performanceHistory || []), state.diagnostics].slice(-50);
       state.diagnostics.providers = response.providers || [];
+      state.diagnostics.contextPairs = response.context_pairs || 0;
       const code = response.ok ? 0 : -1;
       let result = path.join(out, path.basename(f));
       c.pages[f] =
@@ -274,6 +279,8 @@ async function processQueue() {
               message:
                 message.slice(-1200) || "A tradução não gerou um arquivo.",
             };
+      Object.assign(c.pages[f], {source: sourceLanguage, translator, crossPageContext: contextEnabled, contextPairs: response.context_pairs || 0});
+      if (response.context_pairs) c.pages[f].message += ` · Referência enviada: ${response.context_pairs} falas anteriores`;
       if (state.progress) {
         state.progress.durations = [
           ...(state.progress.durations || []),
@@ -485,6 +492,7 @@ app.whenReady().then(() => {
                   status: "fila",
                   source: state.source,
                   translator: state.translator || "gemma",
+                  crossPageContext: state.crossPageContext !== false,
                   output: c.pages[f]?.output,
                 };
               }
@@ -512,6 +520,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle("settings", (_, values) => {
     state.source = values.source;
+    if (typeof values.crossPageContext === 'boolean') state.crossPageContext = values.crossPageContext;
     if (["gemma", "qwen", "nllb"].includes(values.translator))
       state.translator = values.translator;
     state.enginePath = values.enginePath;
@@ -755,7 +764,8 @@ app.whenReady().then(() => {
     );
     fs.writeFileSync(
       target + ".review.json",
-      JSON.stringify({ version: 1, source_language: page.source || previous.source_language, regions: data.regions }),
+      JSON.stringify({ version: 1, source_language: page.source || previous.source_language,
+        reading_order: previous.reading_order || [], context_pairs: previous.context_pairs || 0, regions: data.regions }),
     );
     c.pages[source] = {
       source: page.source || previous.source_language,

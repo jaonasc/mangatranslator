@@ -1,11 +1,12 @@
 {
   "name": "imgtraduto",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "",
   "main": "main.js",
   "scripts": {
-    "test": "node --test test-memory.cjs test-diagnostics.cjs && node test-recovery.cjs",
+    "test": "node --test test-memory.cjs test-diagnostics.cjs test-chapter-context.cjs && node test-recovery.cjs",
     "test:ui": "node test-quality-ui.cjs",
+    "test:context": "node test-cross-page-ui.cjs",
     "build:test": "electron-builder --win --dir --config.directories.output=dist-teste",
     "start": "electron .",
     "build": "electron-builder --win --dir",
@@ -27,6 +28,7 @@
       "main.js",
       "queue-state.js",
       "correction-store.js",
+      "chapter-context.js",
       "engine-diagnostics.js",
       "preload.js",
       "renderer.js",

@@ -2,7 +2,7 @@
 
 **Biblioteca, tradução local e revisão de HQs e mangás para português.**
 
-Aplicativo desktop para Windows 10/11 de 64 bits · Versão 1.3.0 · Em desenvolvimento
+Aplicativo desktop para Windows 10/11 de 64 bits · Versão 1.4.0 · Em desenvolvimento
 
 ![Biblioteca do Quadro](docs/biblioteca.png)
 
@@ -16,6 +16,7 @@ O Quadro organiza capítulos, traduz imagens no computador e oferece um leitor c
 - Leitor com comparação lado a lado, zoom, tela cheia, leitura contínua, sentido de leitura e retorno à última página.
 - Editor de falas, caixas e fonte, com pincéis para restauração da arte, limpeza e pintura. Revisões são salvas como uma nova versão.
 - Memória local de correções humanas por obra e idioma, editável em Ajustes.
+- Contexto curto das duas páginas anteriores do capítulo para TranslateGemma e Qwen, com opção para desligar em Ajustes.
 - Alertas para regiões sem OCR, tradução ausente, caracteres CJK restantes, texto igual ao original e tradução que não coube. Páginas sem texto traduzido também são sinalizadas.
 - Diagnóstico de componentes, espaço livre, downloads parciais e histórico dos tempos por etapa das últimas 50 páginas.
 - Exportação das imagens traduzidas por capítulo.
@@ -95,6 +96,18 @@ Somente falas cujo texto você alterou são lembradas. O pareamento é exato ap�
 
 Páginas antigas sem registro do idioma original precisam ser processadas novamente antes de guardar correções. Se a memória não puder ser escrita, a revisão continua sendo salva e recebe uma mensagem sobre o problema.
 
+## Contexto entre páginas
+
+Em **Ajustes → Contexto entre páginas**, a opção **Usar falas das duas páginas anteriores** vem ativada para TranslateGemma e Qwen. Ela é salva pelo botão **Salvar opção de contexto** ou **Salvar ajustes**, e passa a valer para as próximas páginas colocadas na fila. NLLB não utiliza essa referência.
+
+Antes de processar uma página, o Quadro lê os metadados das duas páginas imediatamente anteriores na ordem atual do capítulo. Só aproveita páginas concluídas ou revisadas, do mesmo idioma, com ordem de leitura registrada. Regiões vazias, com alertas ou texto que não coube são ignoradas. As falas anteriores são passadas como pares de original/tradução, limitados a 8 pares e 1600 bytes de JSON UTF-8. O motor aplica novamente o limite ao montar o prompt.
+
+Não há um resumo global da história: mudar de obra ou capítulo não carrega referências de outra sequência. Reabrir o aplicativo reconstrói o contexto dos arquivos salvos. Traduções antigas sem idioma e ordem registrados só podem contribuir depois de processadas novamente. As correções humanas exatas continuam tendo prioridade sobre a IA.
+
+O prompt orienta o modelo a usar a referência para pronomes, gênero gramatical e tom, preservando ambiguidades e sem presumir que o personagem que fala continua sendo o mesmo. Somente as falas atuais devem aparecer na saída. Qwen precisa manter o número de traduções da página atual. Respostas que copiam claramente o bloco anterior ou se expandem demais são rejeitadas e tentadas novamente sem histórico. Essas verificações são heurísticas; não impedem toda informação inventada nem garantem uma melhora em qualquer página.
+
+Na fila e no diagnóstico, **referência enviada** mostra quantas falas anteriores foram fornecidas ao modelo, não quantas ajudaram a tradução. Uma resposta rejeitada pode ter sido refeita sem contexto. Como o prompt fica maior, essa opção também pode aumentar o tempo de processamento. Desligue-a e reprocesse para comparar.
+
 ## Seus dados
 
 A biblioteca, as traduções e `corrections.json` ficam na pasta de dados do usuário do aplicativo. A biblioteca referencia as imagens originais; movê-las ou apagá-las pode impedir sua abertura. As traduções e revisões são salvas separadamente dos originais.
@@ -135,7 +148,11 @@ Os casos sintéticos incluem inglês, japonês, coreano, chinês, texto vertical
 
 Depois de gerar os casos e preparar os modelos, `npm run test:ui` verifica fila real, revisão, reutilização de correções, edição/exclusão da memória e persistência em um perfil temporário. `node test-legacy-review.cjs` exige também a saída do caso `01-staggered` e verifica páginas antigas no executável de testes.
 
+`npm run test:context` cria um capítulo temporário com duas páginas e verifica o uso de contexto na segunda, a tradução do texto atual e a persistência da opção desligada após reabrir o aplicativo. Em `motor`, `.venv\Scripts\python.exe qa_cross_page.py` executa testes curtos com Gemma e Qwen reais para conferir gênero, comandos e cópia indevida da referência. O relatório fica em `motor/output-cross-page-qa/report.json`. Esses casos não substituem uma avaliação humana mais ampla.
+
 Na validação da versão 1.3.0, a suíte Python executou 210 testes, com dois testes de modelo ignorados na execução padrão; ambos passaram separadamente com os pesos reais. Os casos sintéticos de coreano (2 falas), frases chinesas (2), japonês vertical (2) e layout complexo em inglês (5) tiveram detecção completa. **Palavras chinesas muito curtas também foram testadas e não foram detectadas naquele caso.**
+
+Na versão 1.4.0, a suíte Python executou 220 testes, com os dois testes opcionais de modelo ignorados na execução padrão. Gemma e Qwen passaram em testes reais curtos de pronomes/comandos com referência anterior. O teste de duas páginas pela interface verificou que somente a segunda recebeu contexto e que a opção desligada permaneceu salva após reiniciar. Isso comprova esses cenários específicos, não uma garantia geral de consistência ou fidelidade.
 
 ## Limitações
 
@@ -150,6 +167,7 @@ O histórico registra tempos reais por etapa; não é um benchmark controlado. T
 | `main.js`, `preload.js` | Electron, arquivos, fila e comunicação com o motor |
 | `renderer.js`, `review.js`, `style.css` | Biblioteca, leitor, ajustes e editor |
 | `correction-store.js` | Persistência das correções |
+| `chapter-context.js` | Seleção limitada das falas anteriores do mesmo capítulo |
 | `engine-diagnostics.js` | Arquivos do motor e espaço livre |
 | `motor/src/manga_translation` | Pipeline Python e worker persistente |
 | `motor/tests` | Testes do motor |

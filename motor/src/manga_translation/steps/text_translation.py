@@ -15,6 +15,7 @@ from tokenizers import Tokenizer
 
 from ..config.options import Language, TranslationOptions
 from .contextual_translation import reading_order, translate_page, translate_gemma
+from ..prior_dialogue import bounded_history
 from ..core.artifacts import get_text_regions
 from ..core.context import PageContext
 from ..core.step import Step, StepGroup
@@ -133,15 +134,23 @@ class TranslateText:
         memory = context.artifacts.get('translation_memory', {})
         remembered = {i: memory[r.original_text.strip()] for i, r in enumerate(regions)
                       if r.original_text and isinstance(memory.get(r.original_text.strip()), str) and memory[r.original_text.strip()].strip()}
+        history = bounded_history(context.artifacts.get('prior_dialogue'))
+        direction = os.environ.get('QUADRO_READING_DIRECTION')
+        rtl = direction == 'rtl' if direction in ('rtl', 'ltr') else isinstance(self.translator, NllbTranslator) and self.translator.options.source_language == Language.JA
+        full_order = reading_order(regions, rtl, context.artifacts.get('image'))
+        context.artifacts['reading_order'] = full_order
+        context.artifacts['prior_context_pairs'] = 0
         if os.environ.get("QUADRO_CONTEXTUAL") == "1" and isinstance(self.translator, NllbTranslator):
-            direction = os.environ.get("QUADRO_READING_DIRECTION")
-            right_to_left = direction == "rtl" if direction in ("ltr", "rtl") else self.translator.options.source_language == Language.JA
-            order = [i for i in reading_order(regions, right_to_left, context.artifacts.get("image"))
+            order = [i for i in full_order
                      if regions[i].original_text and i not in remembered]
             if order:
                 texts = [regions[i].original_text for i in order]
                 language = self.translator.options.source_language.value
-                values = translate_gemma(texts, language) if os.environ.get("QUADRO_TRANSLATOR") == "gemma" else translate_page(texts, language)
+                translate = translate_gemma if os.environ.get('QUADRO_TRANSLATOR') == 'gemma' else translate_page
+                values = translate(texts, language, history=history) if history else translate(texts, language)
+                context.artifacts['prior_context_pairs'] = len(history)
+                if history:
+                    logger.info('Prior-page reference supplied: %s dialogue pairs', len(history))
                 if values is not None:
                     translations = {index: value for index, value in zip(order, values, strict=True)}
         translations = {**(translations or {}), **remembered}

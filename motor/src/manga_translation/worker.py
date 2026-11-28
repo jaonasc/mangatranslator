@@ -12,6 +12,7 @@ from .application import build_pipeline
 from .cli import _apply_options, _load_config
 from .config.options import Language
 from .core.context import PageContext
+from .prior_dialogue import bounded_history
 
 
 class ProgressHandler(logging.Handler):
@@ -41,7 +42,8 @@ class PageWorker:
         os.environ['QUADRO_TRANSLATOR'] = translator
         os.environ['QUADRO_PERSISTENT_LLM'] = '1'
         os.environ['QUADRO_READING_DIRECTION'] = job.get('direction', 'ltr')
-        context = PageContext(path, {'output_dir': output, 'translation_memory': job.get('memory', {}), 'source_language': source.value})
+        context = PageContext(path, {'output_dir': output, 'translation_memory': job.get('memory', {}), 'source_language': source.value,
+                                    'prior_dialogue': bounded_history(job.get('prior_dialogue')) if translator != 'nllb' else []})
         capture = io.StringIO()
         handler = logging.StreamHandler(capture)
         handler.setLevel(logging.INFO)
@@ -54,7 +56,8 @@ class PageWorker:
             root.addHandler(progress_handler)
         try:
             asyncio.run(self.pipeline.run(context))
-            return {'ok': True, 'log': capture.getvalue(), 'memory_hits': context.artifacts.get('memory_hits', 0), 'review': [
+            return {'ok': True, 'log': capture.getvalue(), 'memory_hits': context.artifacts.get('memory_hits', 0),
+                    'context_pairs': context.artifacts.get('prior_context_pairs', 0), 'review': [
                 {'index': i, 'reasons': r.get('reasons', [])}
                 for i, r in enumerate(context.artifacts.get('review_regions', [])) if r.get('reasons')],
                 'providers': ['CPUExecutionProvider']}

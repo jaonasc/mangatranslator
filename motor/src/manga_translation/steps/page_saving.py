@@ -27,6 +27,8 @@ class SavePage:
             metadata = {"version": 1, "regions": context.artifacts["review_regions"]}
             if 'source_language' in context.artifacts:
                 metadata['source_language'] = context.artifacts['source_language']
+            metadata['reading_order'] = context.artifacts.get('reading_order', [])
+            metadata['context_pairs'] = context.artifacts.get('prior_context_pairs', 0)
             Path(str(path) + ".review.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
         context.artifacts["output_path"] = path
 

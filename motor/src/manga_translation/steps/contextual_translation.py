@@ -7,6 +7,7 @@ import numpy as np
 from pathlib import Path
 import subprocess
 from .llama_server import complete_gemma, complete_qwen
+from ..prior_dialogue import bounded_history, reference_prompt, context_output_is_valid
 
 logger = logging.getLogger(__name__)
 
@@ -86,12 +87,13 @@ def normalize_dialogue(text: str, language: str) -> str:
     return re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), text)
 
 
-def translate_page(texts: list[str], language: str) -> list[str | None]:
+def translate_page(texts: list[str], language: str, history=None) -> list[str | None]:
     """Translate small consecutive groups, falling back only for invalid groups."""
     result = []
     for start in range(0, len(texts), 4):
         batch = texts[start:start + 4]
-        translated = _translate_batch(batch, language)
+        history = bounded_history(history)
+        translated = _translate_batch(batch, language, history=history) if history else _translate_batch(batch, language)
         if translated and language == "ja" and any(re.search(r"[\u3040-\u30ff\u3400-\u9fff]", value) for value in translated):
             logger.warning("Contextual model left Japanese text untranslated; using standard translator for this group")
             translated = None
@@ -99,7 +101,8 @@ def translate_page(texts: list[str], language: str) -> list[str | None]:
     return result
 
 
-def _translate_batch(texts: list[str], language: str) -> list[str] | None:
+def _translate_batch(texts: list[str], language: str, history=None) -> list[str] | None:
+    history = bounded_history(history)
     root = Path(__file__).resolve().parents[3]
     executable = root / "llama" / "llama-completion.exe"
     model = root / "llm-model" / "qwen2.5-3b-instruct-q4_k_m.gguf"
@@ -114,6 +117,7 @@ def _translate_batch(texts: list[str], language: str) -> list[str] | None:
         "<|im_end|>\n<|im_start|>user\n"
         f"Traduza do {source} para português brasileiro. O array de saída deve ter o mesmo número "
         "de itens e a mesma ordem do array de entrada, uma tradução por fala.\n"
+        + reference_prompt(history)
         + json.dumps({"falas": [normalize_dialogue(text, language) for text in texts]}, ensure_ascii=False)
         + "<|im_end|>\n<|im_start|>assistant\n"
     )
@@ -121,7 +125,13 @@ def _translate_batch(texts: list[str], language: str) -> list[str] | None:
     if os.environ.get("QUADRO_PERSISTENT_LLM") == "1":
         output = complete_qwen(prompt, schema, model, root / "llama" / "llama-server.exe")
         parsed = parse_translations(output, len(texts)) if output else None
+        if output and parsed is None and history:
+            logger.warning('Invalid contextual Qwen structure; retrying without history')
+            return _translate_batch(texts, language)
         if parsed:
+            if any(not context_output_is_valid(value, text, history) for value, text in zip(parsed, texts, strict=True)):
+                logger.warning('Prior-page reference rejected; retrying Qwen without history')
+                return _translate_batch(texts, language)
             logger.info("Contextual model used successfully")
             return parsed
     try:
@@ -132,7 +142,13 @@ def _translate_batch(texts: list[str], language: str) -> list[str] | None:
             capture_output=True, timeout=600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False,
         )
         parsed = parse_translations(result.stdout.decode("utf-8", errors="replace"), len(texts))
+        if result.returncode == 0 and parsed is None and history:
+            logger.warning('Invalid contextual Qwen structure; retrying without history')
+            return _translate_batch(texts, language)
         if result.returncode == 0 and parsed:
+            if any(not context_output_is_valid(value, text, history) for value, text in zip(parsed, texts, strict=True)):
+                logger.warning('Prior-page reference rejected; retrying Qwen without history')
+                return _translate_batch(texts, language)
             logger.info("Contextual model used successfully")
             return parsed
         logger.warning("Contextual model returned an invalid response; using standard translator")
@@ -141,19 +157,21 @@ def _translate_batch(texts: list[str], language: str) -> list[str] | None:
     return None
 
 
-def translate_gemma(texts: list[str], language: str) -> list[str | None]:
+def translate_gemma(texts: list[str], language: str, history=None) -> list[str | None]:
     """Translate every region individually with the local TranslateGemma model."""
+    history = bounded_history(history)
     cache = {}
     result = []
     for text in texts:
         normalized = normalize_dialogue(text, language)
         if normalized not in cache:
-            cache[normalized] = _gemma_one(normalized, language)
+            cache[normalized] = _gemma_one(normalized, language, history=history) if history else _gemma_one(normalized, language)
         result.append(cache[normalized])
     return result
 
 
-def _gemma_one(text: str, language: str) -> str | None:
+def _gemma_one(text: str, language: str, history=None) -> str | None:
+    history = bounded_history(history)
     root = Path(__file__).resolve().parents[3]
     executable = root / "llama" / "llama-completion.exe"
     model = root / "gemma-model" / "translategemma-4b_Q4_K_M.gguf"
@@ -163,11 +181,15 @@ def _gemma_one(text: str, language: str) -> str | None:
     name, code = {"en": ("English", "en"), "ja": ("Japanese", "ja"),
                   "ko": ("Korean", "ko"), "zh": ("Chinese", "zh")}.get(language, ("English", "en"))
     prompt = (f"<bos><start_of_turn>user\nYou are a professional {name} ({code}) to Portuguese (pt) translator. "
+              f"{reference_prompt(history)}"
               f"Preserve commands, negation, speaker and addressee. Produce only the Brazilian Portuguese translation, without explanations. Translate the following {name} text into Portuguese:\n\n"
               f"{text}<end_of_turn>\n<start_of_turn>model\n")
     if os.environ.get("QUADRO_PERSISTENT_LLM") == "1":
         output = complete_gemma(prompt, model, root / "llama" / "llama-server.exe")
         if output and not (language == "ja" and re.search(r"[\u3040-\u30ff\u3400-\u9fff]", output)):
+            if not context_output_is_valid(output, text, history):
+                logger.warning('Prior-page reference rejected; retrying TranslateGemma without history')
+                return _gemma_one(text, language)
             logger.info("TranslateGemma used successfully")
             return output
     try:
@@ -177,6 +199,9 @@ def _gemma_one(text: str, language: str) -> str | None:
             capture_output=True, timeout=300, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False)
         output = process.stdout.decode("utf-8", errors="replace").strip().removesuffix("[end of text]").strip()
         if process.returncode == 0 and output and not (language == "ja" and re.search(r"[\u3040-\u30ff\u3400-\u9fff]", output)):
+            if not context_output_is_valid(output, text, history):
+                logger.warning('Prior-page reference rejected; retrying TranslateGemma without history')
+                return _gemma_one(text, language)
             logger.info("TranslateGemma used successfully")
             return output
         logger.warning("TranslateGemma returned an invalid response; using standard translator")
