@@ -23,7 +23,8 @@
       "preload.js",
       "renderer.js",
       "index.html",
-      "style.css"
+      "style.css",
+      "review.js"
     ],
     "win": {
       "target": "dir"

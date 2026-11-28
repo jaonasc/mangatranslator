@@ -158,6 +158,11 @@ class TextErasingTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(get_output_image(context).getpixel((20, 20)), BLACK)
         self.inpaint.assert_not_called()
 
+    async def test_empty_translation_preserves_original_text(self) -> None:
+        context = await self.erase([TextRegion(BOX, 0.9, original_text="hello", translated_text="")])
+        self.assertEqual(get_output_image(context).getpixel((20, 20)), BLACK)
+        self.inpaint.assert_not_called()
+
     async def test_mask_below_threshold_is_not_text(self) -> None:
         regions = [TextRegion(BOX, 0.9, original_text="テキスト")]
         options = ErasingOptions(mask_threshold=100, mask_dilation=1)

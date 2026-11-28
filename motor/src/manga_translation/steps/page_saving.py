@@ -1,5 +1,8 @@
 """Steps that write the translated page to a new file, leaving the source untouched."""
 
+import json
+from pathlib import Path
+
 from ..config.options import OutputOptions
 from ..core.artifacts import get_output_image
 from ..core.context import PageContext
@@ -18,6 +21,11 @@ class SavePage:
             raise ValueError(f"Output path {path} would overwrite the source image")
         path.parent.mkdir(parents=True, exist_ok=True)
         get_output_image(context).save(path)
+        if "review_clean" in context.artifacts and "review_regions" in context.artifacts:
+            context.artifacts["review_clean"].save(str(path) + ".clean.png")
+            context.artifacts["image"].save(str(path) + ".original.png")
+            metadata = {"version": 1, "regions": context.artifacts["review_regions"]}
+            Path(str(path) + ".review.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
         context.artifacts["output_path"] = path
 
 

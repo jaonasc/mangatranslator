@@ -33,7 +33,7 @@ function chapter() {
 }
 function stats(c) {
   let p = Object.values(c.pages);
-  return `${c.files.length} páginas · ${p.filter((x) => x.status === "concluída").length} traduzidas`;
+  return `${c.files.length} páginas · ${p.filter((x) => ["concluída", "revisada"].includes(x.status)).length} traduzidas`;
 }
 function heading(k, title, desc, buttons = "") {
   return `<div class="heading"><div><div class="eyebrow">${k}</div><h1>${esc(title)}</h1><p>${desc}</p></div><div class="actions">${buttons}</div></div>`;
@@ -264,7 +264,7 @@ function openReader() {
     translated = p?.output || f;
   $("#modal").classList.remove("hidden");
   $("#modal").innerHTML =
-    `<div class="modal-top"><span>${esc(c.name)} · ${readerIndex + 1} / ${c.files.length}${p?.output ? "" : " · tradução indisponível"}</span><div class="reader-controls"><button id="prev">← Anterior</button><button id="original">Original</button><button id="translated">Tradução</button><button id="compare">Lado a lado</button><button id="fit">${readerFit === "width" ? "Ajustar à tela" : "Ajustar à largura"}</button><button id="direction">${book().direction === "rtl" ? "Mangá ←" : "HQ →"}</button><button id="next">Próxima →</button><button id="close">Fechar ✕</button></div></div><div class="reader ${readerFit === "width" ? "fit-width" : "fit-screen"} ${readerMode === "compare" ? "compare" : ""}">${readerMode === "compare" ? `<img src="${fileUrl(f)}"><img src="${fileUrl(translated)}">` : `<img src="${fileUrl(readerMode === "original" ? f : translated)}">`}</div>`;
+    `<div class="modal-top"><span>${esc(c.name)} · ${readerIndex + 1} / ${c.files.length}${p?.output ? "" : " · tradução indisponível"}</span><div class="reader-controls"><button id="prev">← Anterior</button><button id="original">Original</button><button id="translated">Tradução</button><button id="compare">Lado a lado</button><button id="fit">${readerFit === "width" ? "Ajustar à tela" : "Ajustar à largura"}</button><button id="review">Revisar página</button><button id="direction">${book().direction === "rtl" ? "Mangá ←" : "HQ →"}</button><button id="next">Próxima →</button><button id="close">Fechar ✕</button></div></div><div class="reader ${readerFit === "width" ? "fit-width" : "fit-screen"} ${readerMode === "compare" ? "compare" : ""}">${readerMode === "compare" ? `<img src="${fileUrl(f)}"><img src="${fileUrl(translated)}">` : `<img src="${fileUrl(readerMode === "original" ? f : translated)}">`}</div>`;
   $("#close").onclick = () => $("#modal").classList.add("hidden");
   $("#prev").onclick = () => {
     readerIndex = Math.max(0, readerIndex - 1);
@@ -277,6 +277,22 @@ function openReader() {
   $("#fit").onclick = () => {
     readerFit = readerFit === "width" ? "screen" : "width";
     openReader();
+  };
+  $("#review").onclick = async () => {
+    const info = await api.reviewLoad(bookId, chapterId, f);
+    if (!info) {
+      alert(
+        "Esta página ainda não possui dados de revisão. Traduza-a novamente para criá-los.",
+      );
+      return;
+    }
+    window.startReview({
+      info,
+      bookId,
+      chapterId,
+      source: f,
+      onClose: () => openReader(),
+    });
   };
   $("#direction").onclick = async () => {
     await api.direction(bookId, book().direction === "rtl" ? "ltr" : "rtl");

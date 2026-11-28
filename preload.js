@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld("api", {
   resume: () => ipcRenderer.invoke("resume"),
   settings: (x) => ipcRenderer.invoke("settings", x),
   engine: () => ipcRenderer.invoke("engine"),
+  reviewLoad: (a, b, c) => ipcRenderer.invoke("review-load", a, b, c),
+  reviewSave: (a, b, c, d, e) =>
+    ipcRenderer.invoke("review-save", a, b, c, d, e),
   export: (a, b) => ipcRenderer.invoke("export", a, b),
   remove: (a) => ipcRenderer.invoke("remove", a),
   onState: (cb) => ipcRenderer.on("state", (_, s) => cb(s)),

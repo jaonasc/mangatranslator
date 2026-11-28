@@ -226,6 +226,8 @@ class RenderText:
 
     async def execute(self, context: PageContext) -> None:
         output = get_output_image(context).copy()
+        context.artifacts["review_clean"] = output.copy()
+        review_regions = []
         gray = np.asarray(output.convert("L"))
         light = gray > _LIGHT
         regions = get_text_regions(context)
@@ -240,15 +242,23 @@ class RenderText:
                 if region.original_text:
                     # Translations are not lettered larger than the original text.
                     max_size = min(max_size, _glyph_size(region.box, region.original_text))
-                self._draw(output, region.translated_text, area, max(max_size, self.options.min_font_size))
+                fitted = self._draw(output, region.translated_text, area, max(max_size, self.options.min_font_size))
+                if not fitted and "image" in context.artifacts:
+                    original = context.artifacts["image"]
+                    output.paste(original.crop(area.as_tuple()), area.as_tuple())
+                review_regions.append({"text": region.translated_text, "original_text": region.original_text or "",
+                                       "box": list(area.as_tuple()), "source_box": list(region.box.as_tuple()),
+                                       "font_size": max(max_size, self.options.min_font_size), "overflow": not fitted})
+        context.artifacts["review_regions"] = review_regions
         context.artifacts["output_image"] = output
 
-    def _draw(self, image: Image.Image, text: str, box: BoundingBox, max_size: int) -> None:
+    def _draw(self, image: Image.Image, text: str, box: BoundingBox, max_size: int) -> bool:
         width, height = box.x2 - box.x1, box.y2 - box.y1
         font, lines = _fit_text(text, (width, height), self.fonts.font, self.options.min_font_size, max_size)
         line_height = _line_height(font)
         if len(lines) * line_height > height or any(font.getlength(line) > width for line in lines):
             logger.warning("QUADRO_OVERFLOW: texto não cabe na região; revisão necessária")
+            return False
         layer = Image.new("RGBA", (max(1, width), max(1, height)), (0, 0, 0, 0))
         clipped_draw = ImageDraw.Draw(layer)
         top = max(0, (height - len(lines) * line_height) / 2)
@@ -263,6 +273,7 @@ class RenderText:
                 stroke_fill=_OUTLINE_COLOR,
             )
         image.paste(layer, (box.x1, box.y1), layer)
+        return True
 
 
 class TextRendering(StepGroup):

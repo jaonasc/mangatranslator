@@ -354,6 +354,90 @@ app.whenReady().then(() => {
     });
     return r.canceled ? null : r.filePaths[0];
   });
+  ipcMain.handle("review-load", (_, bid, cid, source) => {
+    const c = state.books
+      .find((b) => b.id === bid)
+      ?.chapters.find((c) => c.id === cid);
+    const page = c?.files.includes(source) && c.pages[source];
+    if (!page?.output || page.status === "traduzindo") return null;
+    const base = page.output;
+    if (
+      ![
+        base + ".review.json",
+        base + ".clean.png",
+        base + ".original.png",
+      ].every((f) => fs.existsSync(f))
+    )
+      return null;
+    return {
+      output: base,
+      metadata: JSON.parse(fs.readFileSync(base + ".review.json", "utf8")),
+      clean: base + ".clean.png",
+      baseline: fs.existsSync(base + ".baseline.png")
+        ? base + ".baseline.png"
+        : base + ".clean.png",
+      original: base + ".original.png",
+    };
+  });
+  ipcMain.handle("review-save", (_, bid, cid, source, expected, data) => {
+    const b = state.books.find((b) => b.id === bid);
+    const c = b?.chapters.find((c) => c.id === cid);
+    const page = c?.files.includes(source) && c.pages[source];
+    if (
+      !page ||
+      page.output !== expected ||
+      page.status === "traduzindo" ||
+      page.status === "fila"
+    )
+      throw new Error(
+        "A página mudou ou está na fila. Abra a revisão novamente.",
+      );
+    if (!data || !Array.isArray(data.regions) || data.regions.length > 1000)
+      throw new Error("Dados de revisão inválidos.");
+    function png(value) {
+      if (
+        typeof value !== "string" ||
+        !value.startsWith("data:image/png;base64,") ||
+        value.length > 100000000
+      )
+        throw new Error("Imagem inválida.");
+      const bytes = Buffer.from(value.slice(22), "base64");
+      if (
+        !bytes
+          .subarray(0, 8)
+          .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+      )
+        throw new Error("Imagem inválida.");
+      return bytes;
+    }
+    const finalImage = png(data.image),
+      cleanImage = png(data.clean);
+    const outDir = path.join(outputDir(b, c), require("crypto").randomUUID());
+    fs.mkdirSync(outDir, { recursive: true });
+    const target = path.join(outDir, path.parse(source).name + ".png");
+    fs.writeFileSync(target, finalImage);
+    fs.writeFileSync(target + ".clean.png", cleanImage);
+    fs.copyFileSync(expected + ".original.png", target + ".original.png");
+    fs.copyFileSync(
+      fs.existsSync(expected + ".baseline.png")
+        ? expected + ".baseline.png"
+        : expected + ".clean.png",
+      target + ".baseline.png",
+    );
+    fs.writeFileSync(
+      target + ".review.json",
+      JSON.stringify({ version: 1, regions: data.regions }),
+    );
+    c.pages[source] = {
+      status: data.hasOverflow ? "revisar" : "revisada",
+      output: target,
+      message: data.hasOverflow
+        ? "Há falas que ainda não cabem"
+        : "Revisada manualmente",
+    };
+    send();
+    return target;
+  });
   ipcMain.handle("export", async (_, id, cid) => {
     const b = state.books.find((x) => x.id === id),
       c = b?.chapters.find((x) => x.id === cid);
@@ -371,9 +455,10 @@ app.whenReady().then(() => {
     for (const f of c.files) {
       const p = c.pages[f];
       if (!p?.output || !fs.existsSync(p.output)) continue;
-      let target = path.join(dir, path.basename(f));
+      const parsed = path.parse(f);
+      const extension = path.extname(p.output);
+      let target = path.join(dir, parsed.name + extension);
       if (fs.existsSync(target)) {
-        const parsed = path.parse(f);
         target = path.join(
           dir,
           parsed.name +
@@ -383,7 +468,7 @@ app.whenReady().then(() => {
               .update(f)
               .digest("hex")
               .slice(0, 8) +
-            parsed.ext,
+            extension,
         );
       }
       fs.copyFileSync(p.output, target);

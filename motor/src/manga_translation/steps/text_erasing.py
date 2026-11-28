@@ -103,7 +103,7 @@ class EraseText:
             mask = mask.filter(ImageFilter.MaxFilter(self.options.mask_dilation))
         output = get_image(context).copy()
         for region in get_text_regions(context):
-            if not region.original_text:
+            if not region.original_text or region.translated_text == "":
                 continue
             area = _erase_area(region.box, output.size)
             window = _context_window(area, output.size)

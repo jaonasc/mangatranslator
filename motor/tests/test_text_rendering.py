@@ -254,3 +254,16 @@ class OverflowBoundaryTests(unittest.IsolatedAsyncioTestCase):
         pixels = np.array(image)
         self.assertTrue((pixels[:30] == 255).all())
         self.assertTrue((pixels[70:] == 255).all())
+    async def test_overflow_preserves_complete_text_and_restores_original_area(self):
+        from manga_translation.steps.text_rendering import RenderText
+        original = Image.new('RGB', (160,100), 'red')
+        cleaned = Image.new('RGB', (160,100), 'white')
+        text = 'uma tradução longa ' * 100
+        region = TextRegion(BoundingBox(60,40,100,60), .9, original_text='original', translated_text=text)
+        context = PageContext(Path('page.png'), {'image':original, 'output_image':cleaned, 'text_regions':[region]})
+        fonts=FontLoader(RenderingOptions())
+        with patch.object(fonts, 'font', side_effect=default_font):
+            await RenderText(RenderingOptions(), fonts).execute(context)
+        self.assertEqual(context.artifacts['review_regions'][0]['text'], text)
+        self.assertTrue(context.artifacts['review_regions'][0]['overflow'])
+        self.assertEqual(context.artifacts['output_image'].getpixel((80,50)), (255,0,0))

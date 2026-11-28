@@ -42,3 +42,16 @@ class PageSavingTests(unittest.IsolatedAsyncioTestCase):
         ):
             await self.save(self.directory)
         self.assertEqual(self.source.read_bytes(), before)
+    async def test_saves_review_data_without_changing_original(self):
+        context = PageContext(self.source, {
+            'image': Image.new('RGB', (4,4), 'red'),
+            'output_image': Image.new('RGB', (4,4), 'blue'),
+            'review_clean': Image.new('RGB', (4,4), 'white'),
+            'review_regions': [{'text':'fala completa', 'box':[0,0,4,4], 'overflow':True}],
+        })
+        await Pipeline.from_groups([PageSaving(OutputOptions(self.directory / 'out'))]).run(context)
+        import json
+        path = self.directory / 'out' / 'page.png.review.json'
+        self.assertEqual(json.loads(path.read_text(encoding='utf-8'))['regions'][0]['text'], 'fala completa')
+        self.assertTrue((self.directory / 'out' / 'page.png.clean.png').is_file())
+        self.assertTrue((self.directory / 'out' / 'page.png.original.png').is_file())
