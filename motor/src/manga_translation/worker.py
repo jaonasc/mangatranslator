@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -13,8 +14,16 @@ from .config.options import Language
 from .core.context import PageContext
 
 
+class ProgressHandler(logging.Handler):
+    def emit(self, record):
+        match = re.search(r"Step started page=.* step=\d+/\d+ name=(\w+)", record.getMessage())
+        if match:
+            print(json.dumps({'type': 'progress', 'step': match.group(1)}), flush=True)
+
+
 class PageWorker:
-    def __init__(self, config_path: Path):
+    def __init__(self, config_path: Path, progress=False):
+        self.progress = progress
         self.config_path = config_path
         self.pipeline = None
         self.source = None
@@ -40,6 +49,9 @@ class PageWorker:
         old_level = root.level
         root.setLevel(logging.INFO)
         root.addHandler(handler)
+        progress_handler = ProgressHandler() if self.progress else None
+        if progress_handler:
+            root.addHandler(progress_handler)
         try:
             asyncio.run(self.pipeline.run(context))
             return {'ok': True, 'log': capture.getvalue()}
@@ -48,6 +60,8 @@ class PageWorker:
             return {'ok': False, 'log': capture.getvalue()}
         finally:
             root.removeHandler(handler)
+            if progress_handler:
+                root.removeHandler(progress_handler)
             root.setLevel(old_level)
             handler.close()
 
@@ -55,7 +69,7 @@ class PageWorker:
 def main():
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
-    worker = PageWorker(Path(sys.argv[1]))
+    worker = PageWorker(Path(sys.argv[1]), progress=True)
     for line in sys.stdin:
         try:
             result = worker.process(json.loads(line))

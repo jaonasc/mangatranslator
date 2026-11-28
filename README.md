@@ -17,8 +17,8 @@ Organize capítulos, acompanhe traduções em lote e leia suas páginas em uma i
 ## A sua coleção, em ordem
 
 - Importe imagens PNG, JPEG, WebP ou AVIF, ou pastas de obras e capítulos. Os nomes são ordenados naturalmente, como `1`, `2` e `10`, e a ordem pode ser ajustada.
-- Escolha o idioma original e coloque capítulos na fila. Durante o lote, o motor e os modelos permanecem carregados para evitar reinicializações a cada página ou fala. A barra mostra quantas páginas foram processadas e informa eventuais erros; os originais são preservados.
-- Leia a página traduzida, compare com o original e escolha ajuste à largura ou à tela e o sentido de leitura.
+- Escolha o idioma original e coloque capítulos na fila. Durante o lote, o motor e os modelos permanecem carregados para evitar reinicializações a cada página ou fala. A barra mostra a etapa atual, tempo decorrido, estimativa após duas páginas e eventuais erros; os originais são preservados.
+- Leia a página traduzida, compare com o original e escolha ajuste à largura ou à tela e o sentido de leitura. O leitor oferece tela cheia, leitura contínua, zoom, cor de fundo e retorno à última página. O tema escuro pode ser ativado na barra lateral.
 - Em **Revisar página**, edite as falas, ajuste caixa e fonte e corrija a arte com zoom e pincéis de restauração, limpeza e cor. É possível desfazer a última pincelada. Se o texto ainda não couber, salve para revisão: o original continua visível e a tradução completa fica guardada para depois.
 - Revisões são salvas em uma nova versão; traduções antigas precisam ser processadas novamente para gerar os dados usados pelo editor.
 - Exporte os resultados por capítulo. Páginas sem texto detectado ou com texto que não coube são sinalizadas para revisão.
@@ -33,23 +33,13 @@ A tradução é automática: letras pequenas, texto vertical, onomatopeias e ima
 
 ## Instalação no Windows
 
-**Requisitos:** Windows 10/11 de 64 bits, [Node.js](https://nodejs.org/) e [uv](https://docs.astral.sh/uv/getting-started/installation/). Reserve vários gigabytes para os modelos e uma conexão à internet para a instalação. O processamento posterior é local. O desempenho depende da memória e do processador; uma página de mangá pode levar minutos.
+Execute `Quadro-Instalador-1.1.0.exe`, escolha a pasta de instalação e abra o Quadro pelo atalho criado. O instalador inclui o aplicativo e um motor Python portátil; **os modelos não estão dentro do instalador**. Na primeira abertura, acesse **Ajustes → Baixar e preparar modelos**. O download exige conexão à internet e vários gigabytes de espaço. Downloads interrompidos podem ser retomados pelo mesmo botão. O programa verifica os componentes do idioma selecionado em Ajustes.
 
-Clone o repositório, abra o PowerShell na pasta e execute:
+Os dados e modelos são mantidos na pasta de dados do usuário; uma instalação existente que já tenha uma pasta do motor configurada continua usando essa pasta. Em **Ajustes**, é possível selecionar outro motor. Os modelos de tradução padrão são baixados nessa preparação. Depois de concluída, o processamento é local.
 
-```powershell
-.\preparar.ps1
-```
+Para compilar o aplicativo a partir do código-fonte, no Windows 10/11 de 64 bits com [Node.js](https://nodejs.org/) e [uv](https://docs.astral.sh/uv/getting-started/installation/), execute `.\preparar.ps1`. Para gerar o instalador, após preparar o ambiente, execute `npm run build:installer`. O script baixa e verifica o Python portátil e utiliza as dependências já instaladas em `motor/.venv`.
 
-O script instala as dependências, baixa os modelos e o runtime local e gera o aplicativo. Downloads de modelos interrompidos podem ser retomados executando o script novamente. Ao terminar, abra `dist\win-unpacked\Quadro.exe`. Mantenha a pasta `motor` e os arquivos da pasta `win-unpacked` junto ao projeto.
-
-Para desenvolvimento, depois da preparação:
-
-```powershell
-npm start
-```
-
-Para executar os testes do motor:
+Para desenvolvimento, use `npm start`. Para executar os testes do motor:
 
 ```powershell
 cd motor

@@ -88,6 +88,13 @@ function runWorkerPage(python, engine, job) {
         workerBuffer = workerBuffer.slice(end + 1);
         try {
           const value = JSON.parse(line);
+          if (value.type === "progress") {
+            if (state.progress) {
+              state.progress.step = value.step;
+              send();
+            }
+            continue;
+          }
           if (workerPending) {
             const done = workerPending;
             workerPending = null;
@@ -152,6 +159,11 @@ async function processQueue() {
       const sourceLanguage = c.pages[f].source || state.source;
       const previousOutput = c.pages[f].output;
       const translator = c.pages[f].translator || state.translator || "gemma";
+      const pageStarted = Date.now();
+      if (state.progress) {
+        state.progress.pageStarted = pageStarted;
+        state.progress.step = "Preparando";
+      }
       c.pages[f] = {
         status: "traduzindo",
         source: sourceLanguage,
@@ -239,15 +251,64 @@ async function processQueue() {
               message:
                 message.slice(-1200) || "A tradução não gerou um arquivo.",
             };
+      if (state.progress) {
+        state.progress.durations = [
+          ...(state.progress.durations || []),
+          Date.now() - pageStarted,
+        ];
+        state.progress.elapsed =
+          (state.progress.elapsed || 0) + Date.now() - pageStarted;
+        state.progress.pageStarted = null;
+        state.progress.step = null;
+      }
       send();
     }
   } finally {
+    if (state.progress && state.progress.pageStarted) {
+      state.progress.elapsed =
+        (state.progress.elapsed || 0) + Date.now() - state.progress.pageStarted;
+      state.progress.pageStarted = null;
+      state.progress.step = null;
+    }
     stopWorker();
     running = false;
     send();
   }
 }
 app.whenReady().then(() => {
+  const installedEngine = path.join(app.getPath("userData"), "motor");
+  if (
+    app.isPackaged &&
+    fs.existsSync(path.join(process.resourcesPath, "motor-base"))
+  ) {
+    const base = path.join(process.resourcesPath, "motor-base");
+    fs.mkdirSync(installedEngine, { recursive: true });
+    const versionFile = path.join(installedEngine, ".quadro-version");
+    const installedVersion = fs.existsSync(versionFile)
+      ? fs.readFileSync(versionFile, "utf8")
+      : "";
+    if (installedVersion !== app.getVersion()) {
+      for (const entry of [
+        "src",
+        ".venv",
+        "llama",
+        "main.py",
+        "quadro.yaml",
+        "baixar-modelos.cjs",
+        "downloads.json",
+        "llm-model",
+        "gemma-model",
+      ]) {
+        const from = path.join(base, entry);
+        if (fs.existsSync(from))
+          fs.cpSync(from, path.join(installedEngine, entry), {
+            recursive: true,
+            force: true,
+          });
+      }
+      fs.writeFileSync(versionFile, app.getVersion());
+    }
+  }
   const file = path.join(app.getPath("userData"), "library.json");
   try {
     state = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -256,7 +317,9 @@ app.whenReady().then(() => {
       books: [],
       source: "ja",
       enginePath: app.isPackaged
-        ? path.resolve(path.dirname(process.execPath), "..", "..", "motor")
+        ? fs.existsSync(path.join(process.resourcesPath, "motor-base"))
+          ? installedEngine
+          : path.resolve(path.dirname(process.execPath), "..", "..", "motor")
         : path.join(__dirname, "motor"),
     };
   }
@@ -421,6 +484,91 @@ app.whenReady().then(() => {
     state.enginePath = values.enginePath;
     send();
   });
+  ipcMain.handle("engine-status", () => {
+    const engine = state.enginePath;
+    const files = [
+      ".venv/Scripts/python.exe",
+      "models/comictextdetector.pt.onnx",
+      "models/lama/lama_fp32.onnx",
+      "models/nllb-200-distilled-600M/encoder_model.onnx",
+      "models/nllb-200-distilled-600M/decoder_model.onnx",
+      "models/nllb-200-distilled-600M/tokenizer.json",
+      "fonts/NotoSans-Regular.ttf",
+      ...(state.source === "ja"
+        ? [
+            "models/manga-ocr/encoder_model.onnx",
+            "models/manga-ocr/decoder_model_merged.onnx",
+            "models/manga-ocr/vocab.txt",
+          ]
+        : [
+            `models/paddleocr/${state.source}/model.onnx`,
+            `models/paddleocr/${state.source}/dict.txt`,
+          ]),
+    ];
+    return {
+      ready: files.every((f) => fs.existsSync(path.join(engine, f))),
+      gemma: fs.existsSync(
+        path.join(engine, "gemma-model/translategemma-4b_Q4_K_M.gguf"),
+      ),
+      qwen: fs.existsSync(
+        path.join(engine, "llm-model/qwen2.5-3b-instruct-q4_k_m.gguf"),
+      ),
+      engine,
+    };
+  });
+  let preparingEngine = false;
+  ipcMain.handle("prepare-models", async () => {
+    if (preparingEngine)
+      return { ok: false, message: "O download já está em andamento." };
+    const engine = state.enginePath;
+    const scripts = [
+      ["baixar-modelos.cjs", engine],
+      ["baixar.cjs", path.join(engine, "gemma-model")],
+      ["baixar.cjs", path.join(engine, "llm-model")],
+    ];
+    if (scripts.some(([file, cwd]) => !fs.existsSync(path.join(cwd, file))))
+      return {
+        ok: false,
+        message:
+          "Arquivos de preparação ausentes. Verifique a pasta do motor em Ajustes.",
+      };
+    preparingEngine = true;
+    try {
+      for (const [file, cwd] of scripts) {
+        const code = await new Promise((resolve) => {
+          const task = spawn(process.execPath, [path.join(cwd, file)], {
+            cwd,
+            windowsHide: true,
+            env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+          });
+          const update = (data) =>
+            window.webContents.send(
+              "setup-progress",
+              data.toString("utf8").trim().slice(-350),
+            );
+          task.stdout.on("data", update);
+          task.stderr.on("data", update);
+          task.on("error", (e) => {
+            update(e.message);
+            resolve(-1);
+          });
+          task.on("close", resolve);
+        });
+        if (code !== 0)
+          return {
+            ok: false,
+            message:
+              "Falha no download. Verifique a conexão e tente novamente para retomar.",
+          };
+      }
+      return {
+        ok: true,
+        message: "Modelos preparados. A tradução já pode ser iniciada.",
+      };
+    } finally {
+      preparingEngine = false;
+    }
+  });
   ipcMain.handle("engine", async () => {
     const r = await dialog.showOpenDialog(window, {
       properties: ["openDirectory"],
@@ -565,7 +713,9 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => {
   if (child) {
     if (process.platform === "win32" && child.pid)
-      spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true });
+      spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
+        windowsHide: true,
+      });
     else child.kill();
   }
   app.quit();

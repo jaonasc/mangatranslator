@@ -23,3 +23,4 @@ motor/examples/
 motor/gemma-model/*
 !motor/gemma-model/downloads.json
 !motor/gemma-model/baixar.cjs
+installer-engine/

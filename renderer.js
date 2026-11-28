@@ -3,7 +3,8 @@ let state,
   bookId = null,
   chapterId = null,
   readerIndex = 0,
-  readerMode = "translated";
+  readerMode = "translated",
+  engineReady = null;
 const $ = (s) => document.querySelector(s),
   esc = (s) =>
     String(s ?? "").replace(
@@ -38,13 +39,8 @@ function stats(c) {
 function heading(k, title, desc, buttons = "") {
   return `<div class="heading"><div><div class="eyebrow">${k}</div><h1>${esc(title)}</h1><p>${desc}</p></div><div class="actions">${buttons}</div></div>`;
 }
-function render() {
+function renderProgress() {
   if (!state) return;
-  const count = state.books
-    .flatMap((b) => b.chapters)
-    .flatMap((c) => Object.values(c.pages))
-    .filter((p) => ["fila", "traduzindo"].includes(p.status)).length;
-  $("#queue-count").textContent = count || "";
   const progress = state.progress;
   const panel = $("#translation-progress");
   const pages = (progress?.pages || [])
@@ -70,8 +66,44 @@ function render() {
         : done === pages.length
           ? "Processamento concluído"
           : "Aguardando tradução";
-    panel.innerHTML = `<div class="progress-label"><strong>${label}</strong><span>${done} de ${pages.length} páginas processadas · ${percent}%${errors ? ` · ${errors} com erro` : ""}</span></div><progress max="${pages.length}" value="${done}" aria-label="Páginas processadas"></progress>${working ? "<small>Processando a página atual; o progresso avança ao terminá-la.</small>" : ""}`;
+    const stageNames = {
+      LoadImage: "Abrindo imagem",
+      NormalizeImage: "Preparando imagem",
+      ConvertToRGB: "Preparando imagem",
+      ResizeImage: "Preparando imagem",
+      DetectText: "Detectando texto",
+      RecognizeText: "Reconhecendo texto (OCR)",
+      TranslateText: "Traduzindo falas",
+      EraseText: "Limpando imagem",
+      RenderText: "Montando página",
+      SavePage: "Salvando página",
+    };
+    const duration = (ms) => {
+      const seconds = Math.floor(Math.max(0, ms) / 1000);
+      return `${Math.floor(seconds / 60)}min ${String(seconds % 60).padStart(2, "0")}s`;
+    };
+    const elapsed =
+      (progress.elapsed || 0) +
+      (working && progress.pageStarted ? Date.now() - progress.pageStarted : 0);
+    const durations = progress.durations || [];
+    const remaining = pages.length - done;
+    const estimate =
+      working && durations.length >= 2 && remaining > 0
+        ? ` · Restante estimado: ${duration((durations.reduce((a, b) => a + b, 0) / durations.length) * remaining)}`
+        : "";
+    const details = `${working ? (stageNames[progress.step] || "Preparando") + " · " : ""}Decorrido: ${duration(elapsed)}${estimate}`;
+    panel.innerHTML = `<div class="progress-label"><strong>${label}</strong><span>${done} de ${pages.length} páginas processadas · ${percent}%${errors ? ` · ${errors} com erro` : ""}</span></div><progress max="${pages.length}" value="${done}" aria-label="Páginas processadas"></progress><small>${details}</small>`;
   }
+}
+setInterval(renderProgress, 1000);
+function render() {
+  if (!state) return;
+  const count = state.books
+    .flatMap((b) => b.chapters)
+    .flatMap((c) => Object.values(c.pages))
+    .filter((p) => ["fila", "traduzindo"].includes(p.status)).length;
+  $("#queue-count").textContent = count || "";
+  renderProgress();
   $("#quick-language").value = state.source;
   document
     .querySelectorAll("nav button")
@@ -85,6 +117,9 @@ function render() {
       "Suas histórias, organizadas em um só lugar.",
       '<button class="button secondary" id="add-files">Adicionar imagens</button><button class="button" id="add">＋ &nbsp; Adicionar pastas</button>',
     );
+    if (engineReady === false)
+      html +=
+        '<div class="setup-notice"><div><strong>Prepare os modelos para começar</strong><p>O motor está instalado, mas faltam arquivos de tradução. O download exige conexão e espaço em disco.</p></div><button class="button small" id="open-model-settings">Abrir ajustes</button></div>';
     html +=
       '<div class="toolbar">Suas obras <div class="actions"><input id="search" placeholder="Buscar obra" aria-label="Buscar obra"><span>' +
       state.books.length +
@@ -173,7 +208,7 @@ function render() {
       "Ajustes",
       "Defina como suas páginas serão traduzidas.",
     );
-    html += `<div class="settings-card"><h3>Tradução local</h3><p class="muted">Escolha o idioma das páginas originais. A tradução será para português.</p><label class="field">Idioma original<select id="source"><option value="ja">Japonês</option><option value="en">Inglês</option><option value="ko">Coreano</option><option value="zh">Chinês</option></select></label><label class="field">Modelo de tradução<select id="translator"><option value="gemma">TranslateGemma · precisão</option><option value="qwen">Qwen · contexto</option><option value="nllb">NLLB · padrão</option></select></label><label class="field">Pasta do motor<div class="actions"><input id="engine-path" value="${esc(state.enginePath)}" style="flex:1"><button class="button secondary small" id="choose-engine">Procurar</button></div></label><button class="button" id="save-settings">Salvar ajustes</button></div>`;
+    html += `<div class="settings-card"><h3>Tradução local</h3><p class="muted">Escolha o idioma das páginas originais. A tradução será para português.</p><label class="field">Idioma original<select id="source"><option value="ja">Japonês</option><option value="en">Inglês</option><option value="ko">Coreano</option><option value="zh">Chinês</option></select></label><label class="field">Modelo de tradução<select id="translator"><option value="gemma">TranslateGemma · precisão</option><option value="qwen">Qwen · contexto</option><option value="nllb">NLLB · padrão</option></select></label><label class="field">Pasta do motor<div class="actions"><input id="engine-path" value="${esc(state.enginePath)}" style="flex:1"><button class="button secondary small" id="choose-engine">Procurar</button></div></label><button class="button" id="save-settings">Salvar ajustes</button><hr><h3>Modelos do motor</h3><p class="muted" id="engine-status">Verificando componentes...</p><p class="muted">A preparação baixa vários gigabytes. Arquivos concluídos são aproveitados se você retomar.</p><button class="button secondary" id="prepare-models">Baixar e preparar modelos</button><p class="muted" id="setup-progress"></p></div>`;
   }
   $("#content").innerHTML = html;
   bind();
@@ -208,6 +243,10 @@ function bind() {
     let e = $(s);
     if (e) e.onclick = fn;
   };
+  on("#open-model-settings", () => {
+    view = "settings";
+    render();
+  });
   on("#add", () => api.import());
   on("#add-files", () => api.importFiles());
   on("#add-empty", () => api.import());
@@ -232,14 +271,14 @@ function bind() {
     (e) =>
       (e.onclick = () => {
         chapterId = e.dataset.read;
-        readerIndex = 0;
+        readerIndex = lastReadIndex();
         readerMode = "translated";
         render();
         openReader();
       }),
   );
   on("#read-chapter", () => {
-    readerIndex = 0;
+    readerIndex = lastReadIndex();
     readerMode = "translated";
     openReader();
   });
@@ -269,30 +308,96 @@ function bind() {
   });
   on("#pause", () => api.pause());
   on("#resume", () => api.resume());
+  if ($("#engine-status"))
+    api.engineStatus().then((result) => {
+      if ($("#engine-status"))
+        $("#engine-status").textContent = result.ready
+          ? `Componentes principais encontrados. TranslateGemma: ${result.gemma ? "instalado" : "ausente"} · Qwen: ${result.qwen ? "instalado" : "ausente"}.`
+          : "Faltam componentes para traduzir. Baixe os modelos ou selecione um motor existente.";
+    });
+  on("#prepare-models", async () => {
+    const button = $("#prepare-models");
+    button.disabled = true;
+    $("#setup-progress").textContent = "Preparando downloads...";
+    const result = await api.prepareModels();
+    if ($("#setup-progress")) $("#setup-progress").textContent = result.message;
+    if ($("#prepare-models")) $("#prepare-models").disabled = false;
+    if ($("#engine-status")) {
+      const status = await api.engineStatus();
+      engineReady = status.ready;
+      if ($("#engine-status"))
+        $("#engine-status").textContent = status.ready
+          ? "Componentes principais encontrados."
+          : "Ainda faltam componentes.";
+    }
+  });
   if ($("#source")) $("#source").value = state.source;
   if ($("#translator")) $("#translator").value = state.translator || "gemma";
   on("#choose-engine", async () => {
     let p = await api.engine();
     if (p) $("#engine-path").value = p;
   });
-  on("#save-settings", () =>
-    api.settings({
+  on("#save-settings", async () => {
+    await api.settings({
       source: $("#source").value,
       translator: $("#translator").value,
       enginePath: $("#engine-path").value,
-    }),
-  );
+    });
+    engineReady = (await api.engineStatus()).ready;
+  });
 }
-let readerFit = "width";
+let readerFit = localStorage.getItem("readerFit") || "width";
+let readerContinuous = localStorage.getItem("readerContinuous") === "true";
+let readerZoom = Number(localStorage.getItem("readerZoom")) || 100;
+let readerBackground = localStorage.getItem("readerBackground") || "#171a27";
+function lastReadIndex() {
+  const c = chapter();
+  return Math.max(0, c.files.indexOf(localStorage.getItem("lastRead:" + c.id)));
+}
+function rememberPage(c) {
+  localStorage.setItem("lastRead:" + c.id, c.files[readerIndex]);
+  const label = $("#reader-position");
+  if (label)
+    label.textContent = `${c.name} · ${readerIndex + 1} / ${c.files.length}${c.pages[c.files[readerIndex]]?.output ? "" : " · tradução indisponível"}`;
+}
 function openReader() {
-  let c = chapter(),
-    f = c.files[readerIndex],
-    p = c.pages[f],
-    translated = p?.output || f;
+  const c = chapter();
+  readerIndex = Math.max(0, Math.min(readerIndex, c.files.length - 1));
+  rememberPage(c);
+  const image = (f, i) => {
+    const translated = c.pages[f]?.output || f;
+    return `<div class="reader-page" data-reader-index="${i}">${readerMode === "compare" ? `<img src="${fileUrl(f)}"><img src="${fileUrl(translated)}">` : `<img src="${fileUrl(readerMode === "original" ? f : translated)}">`}</div>`;
+  };
   $("#modal").classList.remove("hidden");
   $("#modal").innerHTML =
-    `<div class="modal-top"><span>${esc(c.name)} · ${readerIndex + 1} / ${c.files.length}${p?.output ? "" : " · tradução indisponível"}</span><div class="reader-controls"><button id="prev">← Anterior</button><button id="original">Original</button><button id="translated">Tradução</button><button id="compare">Lado a lado</button><button id="fit">${readerFit === "width" ? "Ajustar à tela" : "Ajustar à largura"}</button><button id="review">Revisar página</button><button id="direction">${book().direction === "rtl" ? "Mangá ←" : "HQ →"}</button><button id="next">Próxima →</button><button id="close">Fechar ✕</button></div></div><div class="reader ${readerFit === "width" ? "fit-width" : "fit-screen"} ${readerMode === "compare" ? "compare" : ""}">${readerMode === "compare" ? `<img src="${fileUrl(f)}"><img src="${fileUrl(translated)}">` : `<img src="${fileUrl(readerMode === "original" ? f : translated)}">`}</div>`;
-  $("#close").onclick = () => $("#modal").classList.add("hidden");
+    `<div class="modal-top"><span id="reader-position"></span><div class="reader-controls"><button id="prev">← Anterior</button><button id="original">Original</button><button id="translated">Tradução</button><button id="compare">Lado a lado</button><button id="fit">${readerFit === "width" ? "Ajustar à tela" : "Ajustar à largura"}</button><button id="continuous">${readerContinuous ? "Página única" : "Leitura contínua"}</button><button id="zoom-out" aria-label="Reduzir zoom">−</button><span id="zoom-label">${readerZoom}%</span><button id="zoom-in" aria-label="Aumentar zoom">＋</button><label class="reader-color">Fundo <input type="color" id="reader-bg" value="${readerBackground}" aria-label="Cor do fundo"></label><button id="fullscreen">Tela cheia</button><button id="review">Revisar página</button><button id="direction">${book().direction === "rtl" ? "Mangá ←" : "HQ →"}</button><button id="next">Próxima →</button><button id="close">Fechar ✕</button></div></div><div class="reader ${readerFit === "width" ? "fit-width" : "fit-screen"} ${readerMode === "compare" ? "compare" : ""} ${readerContinuous ? "continuous" : ""}" style="background:${readerBackground};--reader-zoom:${readerZoom}%">${readerContinuous ? c.files.map(image).join("") : image(c.files[readerIndex], readerIndex)}</div>`;
+  rememberPage(c);
+  const scroll = $(".reader");
+  if (readerContinuous) {
+    requestAnimationFrame(() =>
+      scroll
+        .querySelector(`[data-reader-index="${readerIndex}"]`)
+        ?.scrollIntoView({ block: "start" }),
+    );
+    scroll.onscroll = () => {
+      const elements = [...scroll.querySelectorAll(".reader-page")];
+      const center =
+        scroll.getBoundingClientRect().top +
+        Math.min(scroll.clientHeight / 3, 200);
+      let current = elements[0];
+      for (const element of elements)
+        if (element.getBoundingClientRect().top <= center) current = element;
+      const index = Number(current.dataset.readerIndex);
+      if (index !== readerIndex) {
+        readerIndex = index;
+        rememberPage(c);
+      }
+    };
+  }
+  $("#close").onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    $("#modal").classList.add("hidden");
+  };
   $("#prev").onclick = () => {
     readerIndex = Math.max(0, readerIndex - 1);
     openReader();
@@ -303,9 +408,35 @@ function openReader() {
   };
   $("#fit").onclick = () => {
     readerFit = readerFit === "width" ? "screen" : "width";
+    localStorage.setItem("readerFit", readerFit);
     openReader();
   };
+  $("#continuous").onclick = () => {
+    readerContinuous = !readerContinuous;
+    localStorage.setItem("readerContinuous", readerContinuous);
+    openReader();
+  };
+  for (const [id, change] of [
+    ["zoom-out", -10],
+    ["zoom-in", 10],
+  ])
+    $("#" + id).onclick = () => {
+      readerZoom = Math.max(50, Math.min(250, readerZoom + change));
+      localStorage.setItem("readerZoom", readerZoom);
+      scroll.style.setProperty("--reader-zoom", readerZoom + "%");
+      $("#zoom-label").textContent = readerZoom + "%";
+    };
+  $("#reader-bg").oninput = (e) => {
+    readerBackground = e.target.value;
+    localStorage.setItem("readerBackground", readerBackground);
+    scroll.style.background = readerBackground;
+  };
+  $("#fullscreen").onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+  };
   $("#review").onclick = async () => {
+    const f = c.files[readerIndex];
     const info = await api.reviewLoad(bookId, chapterId, f);
     if (!info) {
       alert(
@@ -331,6 +462,18 @@ function openReader() {
       openReader();
     };
 }
+const themeToggle = $("#theme-toggle");
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("theme", theme);
+  themeToggle.textContent =
+    theme === "dark" ? "☼   Tema claro" : "◐   Tema escuro";
+}
+applyTheme(localStorage.getItem("theme") || "light");
+themeToggle.onclick = () =>
+  applyTheme(
+    document.documentElement.dataset.theme === "dark" ? "light" : "dark",
+  );
 document.querySelectorAll("nav button").forEach(
   (e) =>
     (e.onclick = () => {
@@ -344,9 +487,15 @@ api.onState((s) => {
   state = s;
   render();
 });
-api.get().then((s) => {
+api.get().then(async (s) => {
   state = s;
   render();
+  try {
+    engineReady = (await api.engineStatus()).ready;
+    render();
+  } catch {
+    /* Settings remains available. */
+  }
 });
 document.addEventListener("keydown", (e) => {
   if ($("#modal").classList.contains("hidden")) return;
@@ -360,3 +509,7 @@ document.addEventListener("keydown", (e) => {
 document
   .querySelector("#quick-language")
   .addEventListener("change", (e) => api.language(e.target.value));
+
+api.onSetupProgress((text) => {
+  if ($("#setup-progress")) $("#setup-progress").textContent = text;
+});
