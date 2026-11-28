@@ -649,3 +649,33 @@ select {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+.translation-progress {
+  margin: 18px 32px 0;
+  padding: 16px 20px;
+  border: 1px solid #dedff0;
+  border-radius: 14px;
+  background: #fff;
+}
+.translation-progress[hidden] {
+  display: none;
+}
+.progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #454462;
+  font-size: 13px;
+}
+.translation-progress progress {
+  display: block;
+  width: 100%;
+  height: 9px;
+  margin-top: 10px;
+  accent-color: #725bf0;
+}
+.translation-progress small {
+  display: block;
+  margin-top: 7px;
+  color: #737187;
+}

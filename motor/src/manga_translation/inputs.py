@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-SUPPORTED_EXTENSIONS = {".png", ".jpg", ".jpeg"}
+SUPPORTED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".avif"}
 
 
 class InputError(ValueError):

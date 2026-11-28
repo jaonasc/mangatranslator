@@ -31,6 +31,12 @@ class CollectImagePathsTests(unittest.TestCase):
         paths = collect_image_paths(self.directory)
         self.assertEqual([path.name for path in paths], ["a.png", "b.JPG"])
 
+    def test_webp_and_avif_are_supported_as_files_and_in_directories(self) -> None:
+        for name in ("page.webp", "page.avif"):
+            path = self.save_image(name)
+            self.assertEqual(collect_image_paths(path), [path])
+        self.assertEqual([p.name for p in collect_image_paths(self.directory)], ["page.avif", "page.webp"])
+
     def test_unsupported_file_fails(self) -> None:
         path = self.save_image("page.bmp")
         with self.assertRaisesRegex(InputError, "unsupported image format"):

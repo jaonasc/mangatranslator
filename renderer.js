@@ -45,6 +45,33 @@ function render() {
     .flatMap((c) => Object.values(c.pages))
     .filter((p) => ["fila", "traduzindo"].includes(p.status)).length;
   $("#queue-count").textContent = count || "";
+  const progress = state.progress;
+  const panel = $("#translation-progress");
+  const pages = (progress?.pages || [])
+    .map(
+      (job) =>
+        state.books
+          .find((b) => b.id === job.bookId)
+          ?.chapters.find((c) => c.id === job.chapterId)?.pages[job.file],
+    )
+    .filter(Boolean);
+  panel.hidden = !pages.length;
+  if (pages.length) {
+    const done = pages.filter(
+      (p) => !["fila", "traduzindo"].includes(p.status),
+    ).length;
+    const errors = pages.filter((p) => p.status === "erro").length;
+    const percent = Math.round((done * 100) / pages.length);
+    const working = pages.some((p) => p.status === "traduzindo");
+    const label = working
+      ? "Traduzindo página"
+      : progress.paused && done < pages.length
+        ? "Fila pausada"
+        : done === pages.length
+          ? "Processamento concluído"
+          : "Aguardando tradução";
+    panel.innerHTML = `<div class="progress-label"><strong>${label}</strong><span>${done} de ${pages.length} páginas processadas · ${percent}%${errors ? ` · ${errors} com erro` : ""}</span></div><progress max="${pages.length}" value="${done}" aria-label="Páginas processadas"></progress>${working ? "<small>Processando a página atual; o progresso avança ao terminá-la.</small>" : ""}`;
+  }
   $("#quick-language").value = state.source;
   document
     .querySelectorAll("nav button")

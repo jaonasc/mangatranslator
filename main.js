@@ -11,7 +11,7 @@ const natural = new Intl.Collator("pt-BR", {
   numeric: true,
   sensitivity: "base",
 });
-const images = /\.(png|jpe?g)$/i;
+const images = /\.(png|jpe?g|webp|avif)$/i;
 function save() {
   const libraryFile = path.join(app.getPath("userData"), "library.json");
   const temporaryFile = libraryFile + ".tmp";
@@ -117,6 +117,7 @@ async function processQueue() {
             "Motor ou modelos não instalados. Configure o motor em Ajustes.",
         };
         paused = true;
+        if (state.progress) state.progress.paused = true;
         send();
         break;
       }
@@ -249,7 +250,7 @@ app.whenReady().then(() => {
           await dialog.showMessageBox(window, {
             type: "info",
             message:
-              "Nenhuma imagem PNG ou JPEG encontrada em " +
+              "Nenhuma imagem PNG, JPEG, WebP ou AVIF encontrada em " +
               path.basename(dir) +
               ".",
           });
@@ -265,7 +266,9 @@ app.whenReady().then(() => {
   ipcMain.handle("import-files", async () => {
     const r = await dialog.showOpenDialog(window, {
       properties: ["openFile", "multiSelections"],
-      filters: [{ name: "Imagens", extensions: ["png", "jpg", "jpeg"] }],
+      filters: [
+        { name: "Imagens", extensions: ["png", "jpg", "jpeg", "webp", "avif"] },
+      ],
     });
     if (r.canceled || !r.filePaths.length) return;
     const files = r.filePaths.sort(
@@ -311,28 +314,52 @@ app.whenReady().then(() => {
     send();
   });
   ipcMain.handle("queue", (_, bookId, chapterId) => {
+    const pending = state.books.some((b) =>
+      b.chapters.some((c) =>
+        Object.values(c.pages).some((p) =>
+          ["fila", "traduzindo"].includes(p.status),
+        ),
+      ),
+    );
+    if (!pending || !state.progress) state.progress = { pages: [] };
+    state.progress.paused = false;
     for (const b of state.books)
       if (b.id === bookId)
         for (const c of b.chapters)
           if (!chapterId || c.id === chapterId)
             for (const f of c.files)
-              if (c.pages[f]?.status !== "traduzindo")
+              if (c.pages[f]?.status !== "traduzindo") {
+                if (
+                  !state.progress.pages.some(
+                    (p) =>
+                      p.bookId === b.id && p.chapterId === c.id && p.file === f,
+                  )
+                )
+                  state.progress.pages.push({
+                    bookId: b.id,
+                    chapterId: c.id,
+                    file: f,
+                  });
                 c.pages[f] = {
                   status: "fila",
                   source: state.source,
                   translator: state.translator || "gemma",
                   output: c.pages[f]?.output,
                 };
+              }
     paused = false;
     send();
     processQueue();
   });
   ipcMain.handle("pause", () => {
     paused = true;
+    if (state.progress) state.progress.paused = true;
     send();
   });
   ipcMain.handle("resume", () => {
     paused = false;
+    if (state.progress) state.progress.paused = false;
+    send();
     processQueue();
   });
   ipcMain.handle("language", (_, source) => {

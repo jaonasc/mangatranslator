@@ -16,8 +16,8 @@ Organize capítulos, acompanhe traduções em lote e leia suas páginas em uma i
 
 ## A sua coleção, em ordem
 
-- Importe imagens ou pastas de obras e capítulos. Os nomes são ordenados naturalmente, como `1`, `2` e `10`, e a ordem pode ser ajustada.
-- Escolha o idioma original e coloque capítulos na fila. O progresso é salvo localmente e os originais são preservados.
+- Importe imagens PNG, JPEG, WebP ou AVIF, ou pastas de obras e capítulos. Os nomes são ordenados naturalmente, como `1`, `2` e `10`, e a ordem pode ser ajustada.
+- Escolha o idioma original e coloque capítulos na fila. A barra mostra quantas páginas foram processadas e informa eventuais erros; os originais são preservados.
 - Leia a página traduzida, compare com o original e escolha ajuste à largura ou à tela e o sentido de leitura.
 - Em **Revisar página**, edite as falas, ajuste caixa e fonte e corrija a arte com zoom e pincéis de restauração, limpeza e cor. É possível desfazer a última pincelada. Se o texto ainda não couber, salve para revisão: o original continua visível e a tradução completa fica guardada para depois.
 - Revisões são salvas em uma nova versão; traduções antigas precisam ser processadas novamente para gerar os dados usados pelo editor.
