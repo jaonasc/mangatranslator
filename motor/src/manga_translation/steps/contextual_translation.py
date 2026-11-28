@@ -156,7 +156,7 @@ def _gemma_one(text: str, language: str) -> str | None:
     name, code = {"en": ("English", "en"), "ja": ("Japanese", "ja"),
                   "ko": ("Korean", "ko"), "zh": ("Chinese", "zh")}.get(language, ("English", "en"))
     prompt = (f"<bos><start_of_turn>user\nYou are a professional {name} ({code}) to Portuguese (pt) translator. "
-              f"Produce only the Portuguese translation, without explanations. Translate the following {name} text into Portuguese:\n\n"
+              f"Preserve commands, negation, speaker and addressee. Produce only the Brazilian Portuguese translation, without explanations. Translate the following {name} text into Portuguese:\n\n"
               f"{text}<end_of_turn>\n<start_of_turn>model\n")
     if os.environ.get("QUADRO_PERSISTENT_LLM") == "1":
         output = complete_gemma(prompt, model, root / "llama" / "llama-server.exe")
