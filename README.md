@@ -1,1 +1,65 @@
-# mangatranslator
+<div align="center">
+
+# ◫ Quadro
+
+**Sua biblioteca de HQs e mangás, com tradução local para português.**
+
+Organize capítulos, acompanhe traduções em lote e leia suas páginas em uma interface feita para o computador.
+
+![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-4057c5?style=flat-square)
+![Processamento local](https://img.shields.io/badge/processamento-local-43a77c?style=flat-square)
+![Status](https://img.shields.io/badge/status-em%20desenvolvimento-f0a646?style=flat-square)
+
+</div>
+
+![Biblioteca do Quadro](docs/biblioteca.png)
+
+## A sua coleção, em ordem
+
+- Importe imagens ou pastas de obras e capítulos. Os nomes são ordenados naturalmente, como `1`, `2` e `10`, e a ordem pode ser ajustada.
+- Escolha o idioma original e coloque capítulos na fila. O progresso é salvo localmente e os originais são preservados.
+- Leia a página traduzida, compare com o original e escolha ajuste à largura ou à tela e o sentido de leitura.
+- Exporte os resultados por capítulo. Páginas sem texto detectado ou com texto que não coube são sinalizadas para revisão.
+
+O motor também tenta reconhecer texto sobre a arte e em áreas sem balões. A detecção de quadros por espaços e a detecção de balões são heurísticas e podem falhar em páginas complexas.
+
+## Como funciona
+
+O Quadro combina detecção de regiões de texto, OCR, tradução local, reconstrução da área e composição da página. Usa manga-ocr para japonês e PaddleOCR para inglês, coreano e chinês; no Windows, usa Tesseract para inglês quando disponível. O TranslateGemma é o modelo padrão. O Qwen traduz grupos de falas com contexto, e o NLLB também pode ser escolhido ou servir como alternativa quando uma resposta não é válida.
+
+A tradução é automática: letras pequenas, texto vertical, onomatopeias e imagens de baixa resolução podem produzir erros. Confira as páginas no leitor antes de considerar uma tradução revisada. O modelo NLLB incluído na configuração é distribuído para **uso não comercial**.
+
+## Instalação no Windows
+
+**Requisitos:** Windows 10/11 de 64 bits, [Node.js](https://nodejs.org/) e [uv](https://docs.astral.sh/uv/getting-started/installation/). Reserve vários gigabytes para os modelos e uma conexão à internet para a instalação. O processamento posterior é local. O desempenho depende da memória e do processador; uma página de mangá pode levar minutos.
+
+Clone o repositório, abra o PowerShell na pasta e execute:
+
+```powershell
+.\preparar.ps1
+```
+
+O script instala as dependências, baixa os modelos e o runtime local e gera o aplicativo. Downloads de modelos interrompidos podem ser retomados executando o script novamente. Ao terminar, abra `dist\win-unpacked\Quadro.exe`. Mantenha a pasta `motor` e os arquivos da pasta `win-unpacked` junto ao projeto.
+
+Para desenvolvimento, depois da preparação:
+
+```powershell
+npm start
+```
+
+Para executar os testes do motor:
+
+```powershell
+cd motor
+uv run python -m unittest discover tests
+```
+
+O seletor no topo define o idioma original **antes** de enviar páginas à fila. Inglês, japonês, coreano e chinês estão disponíveis. A qualidade varia conforme o idioma e a imagem.
+
+## Tecnologias e créditos
+
+Interface em Electron. Motor adaptado de [M3MONs/manga-translation](https://github.com/M3MONs/manga-translation), distribuído sob MIT. A tradução contextual usa [llama.cpp](https://github.com/ggml-org/llama.cpp) e [Qwen2.5](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF) e [TranslateGemma](https://huggingface.co/google/translategemma-4b-it) com [conversão GGUF](https://huggingface.co/SandLogicTechnologies/translategemma-4b-it-GGUF). A detecção, o OCR e a reconstrução usam modelos de seus respectivos autores; consulte [motor/README.md](motor/README.md) para as fontes. Os projetos [Koharu](https://github.com/mvanhorn/koharu) e [ocrTranslate](https://github.com/PureChocolate/ocrTranslate) inspiraram o tratamento de contexto e ordem de leitura.
+
+Veja a [comparação exploratória dos modelos](docs/comparacao.md).
+
+Os pesos e fontes são baixados separadamente e têm licenças próprias. O NLLB-200 está sob CC BY-NC 4.0. Dados da biblioteca e imagens pessoais permanecem no computador e não fazem parte deste repositório.

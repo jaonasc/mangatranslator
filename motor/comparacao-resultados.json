@@ -1,0 +1,79 @@
+{
+  "en": {
+    "original": [
+      "How did you do on the test yesterday?",
+      "I failed. Math was too hard.",
+      "I did not understand the explanation either.",
+      "Want to study together after school?"
+    ],
+    "referencia": [
+      "Como você foi na prova ontem?",
+      "Fui mal. Matemática estava difícil demais.",
+      "Eu também não entendi a explicação.",
+      "Quer estudar comigo depois da aula?"
+    ],
+    "qwen": {
+      "segundos": 13.4,
+      "traducoes": [
+        "Como você fez na prova ontem?",
+        "Eu fracasso. Matemática foi muito difícil.",
+        "Eu também não entendi a explicação.",
+        "Quer estudar juntos depois da escola?"
+      ]
+    },
+    "nllb": {
+      "segundos": 15.7,
+      "traducoes": [
+        "Como correu no teste ontem?",
+        "Eu falhei, a matemática era muito difícil.",
+        "Também não entendi a explicação.",
+        "Queres estudar juntos depois da escola?"
+      ]
+    },
+    "gemma": {
+      "segundos": 26.3,
+      "traducoes": [
+        "Como foi o seu desempenho no teste de ontem?",
+        "Eu não consegui. Matemática era muito difícil.",
+        "Eu também não entendi a explicação.",
+        "Você gostaria de estudar juntos após a escola?"
+      ]
+    }
+  },
+  "ja": {
+    "original": [
+      "昨日の試験はどうだった？",
+      "数学が難しかった。",
+      "放課後に一緒に勉強しよう！"
+    ],
+    "referencia": [
+      "Como foi a prova de ontem?",
+      "Matemática estava difícil.",
+      "Vamos estudar juntos depois da aula!"
+    ],
+    "qwen": {
+      "segundos": 11.4,
+      "traducoes": [
+        "Como foi o exame ontem?",
+        "A matemática foi difícil.",
+        "Vamos estudar juntos depois da aula!"
+      ]
+    },
+    "nllb": {
+      "segundos": 10.4,
+      "traducoes": [
+        "Como correu o exame de ontem?",
+        "Não era fácil.",
+        "Vamos estudar juntos depois da aula!"
+      ]
+    },
+    "gemma": {
+      "segundos": 18.7,
+      "traducoes": [
+        "Como foi o exame de ontem?",
+        "A matemática era difícil.",
+        "Vamos estudar juntos depois da aula!"
+      ]
+    }
+  }
+}

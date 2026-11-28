@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quadro — Tradutor de HQs</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-icon">▧</span>
+        <div><b>quadro</b><small>TRADUTOR DE HQS</small></div>
+      </div>
+      <div class="nav-label">ESPAÇO DE TRABALHO</div>
+      <nav>
+        <button data-view="library" class="active">
+          ▦ <span>Biblioteca</span></button
+        ><button data-view="queue">
+          ◷ <span>Fila de tradução</span><em id="queue-count"></em></button
+        ><button data-view="settings">⚙ <span>Ajustes</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="local-icon">✦</div>
+        <div>
+          <strong>Seu espaço criativo</strong>
+          <p>Traduções locais, no seu ritmo.</p>
+        </div>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <div class="breadcrumbs" id="crumb">Seu espaço / Biblioteca</div>
+        <div class="header-right">
+          <label class="language-picker"
+            >Idioma da imagem
+            <select id="quick-language">
+              <option value="ja">Japonês</option>
+              <option value="en">Inglês</option>
+              <option value="ko">Coreano</option>
+              <option value="zh">Chinês</option>
+            </select>
+            → Português</label
+          ><span class="online">● &nbsp; Processamento local</span>
+          <div class="avatar">Q</div>
+        </div>
+      </header>
+      <section id="content"></section>
+    </main>
+    <div id="modal" class="modal hidden"></div>
+    <script src="renderer.js"></script>
+  </body>
+</html>

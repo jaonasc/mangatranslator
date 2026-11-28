@@ -1,0 +1,17 @@
+const { contextBridge, ipcRenderer } = require("electron");
+contextBridge.exposeInMainWorld("api", {
+  get: () => ipcRenderer.invoke("get"),
+  import: () => ipcRenderer.invoke("import"),
+  importFiles: () => ipcRenderer.invoke("import-files"),
+  direction: (a, b) => ipcRenderer.invoke("direction", a, b),
+  movePage: (a, b, c, d) => ipcRenderer.invoke("move-page", a, b, c, d),
+  language: (source) => ipcRenderer.invoke("language", source),
+  queue: (a, b) => ipcRenderer.invoke("queue", a, b),
+  pause: () => ipcRenderer.invoke("pause"),
+  resume: () => ipcRenderer.invoke("resume"),
+  settings: (x) => ipcRenderer.invoke("settings", x),
+  engine: () => ipcRenderer.invoke("engine"),
+  export: (a, b) => ipcRenderer.invoke("export", a, b),
+  remove: (a) => ipcRenderer.invoke("remove", a),
+  onState: (cb) => ipcRenderer.on("state", (_, s) => cb(s)),
+});
