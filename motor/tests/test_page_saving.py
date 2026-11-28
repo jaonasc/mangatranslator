@@ -55,3 +55,10 @@ class PageSavingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(path.read_text(encoding='utf-8'))['regions'][0]['text'], 'fala completa')
         self.assertTrue((self.directory / 'out' / 'page.png.clean.png').is_file())
         self.assertTrue((self.directory / 'out' / 'page.png.original.png').is_file())
+    async def test_per_page_output_directory_is_honored(self):
+        context = PageContext(self.source, {"output_image": Image.new("RGB", (4, 4), "blue"), "output_dir": self.directory / "chosen"})
+        await Pipeline.from_groups([PageSaving(self.output_options())]).run(context)
+        self.assertEqual(get_output_path(context), self.directory / "chosen" / "page.png")
+
+    def output_options(self):
+        return OutputOptions(self.directory / "default")

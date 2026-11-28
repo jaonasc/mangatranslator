@@ -80,3 +80,27 @@ class TranslatorChoiceTests(unittest.TestCase):
         from manga_translation.steps.contextual_translation import translate_gemma
         with patch('manga_translation.steps.contextual_translation._gemma_one', side_effect=['um', None, 'três']):
             self.assertEqual(translate_gemma(['one', 'two', 'three'], 'en'), ['um', None, 'três'])
+
+class PersistentGemmaTests(unittest.TestCase):
+    def test_worker_uses_loaded_model_and_preserves_fallback(self):
+        from manga_translation.steps.contextual_translation import _gemma_one
+        with patch.dict('os.environ', {'QUADRO_PERSISTENT_LLM': '1'}), patch('pathlib.Path.is_file', return_value=True), patch('manga_translation.steps.contextual_translation.complete_gemma', return_value='Olá') as complete, patch('subprocess.run') as run:
+            self.assertEqual(_gemma_one('Hello', 'en'), 'Olá')
+            self.assertIn('Hello', complete.call_args.args[0])
+            run.assert_not_called()
+
+class PersistentQwenTests(unittest.TestCase):
+    def test_worker_uses_loaded_qwen_and_preserves_schema(self):
+        from manga_translation.steps.contextual_translation import _translate_batch
+        with patch.dict('os.environ', {'QUADRO_PERSISTENT_LLM': '1'}), patch('pathlib.Path.is_file', return_value=True), patch('manga_translation.steps.contextual_translation.complete_qwen', return_value='{"translations":["Olá"]}') as complete, patch('subprocess.run') as run:
+            self.assertEqual(_translate_batch(['Hello'], 'en'), ['Olá'])
+            self.assertIn('Hello', complete.call_args.args[0])
+            self.assertIn('translations', complete.call_args.args[1])
+            run.assert_not_called()
+
+    def test_failed_server_falls_back_to_previous_command(self):
+        from manga_translation.steps.contextual_translation import _translate_batch
+        fake = SimpleNamespace(returncode=0, stdout=b'{"translations":["Ola"]}')
+        with patch.dict('os.environ', {'QUADRO_PERSISTENT_LLM': '1'}), patch('pathlib.Path.is_file', return_value=True), patch('manga_translation.steps.contextual_translation.complete_qwen', return_value=None), patch('subprocess.run', return_value=fake) as run:
+            self.assertEqual(_translate_batch(['Hello'], 'en'), ['Ola'])
+            run.assert_called_once()

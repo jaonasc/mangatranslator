@@ -6,6 +6,7 @@ import re
 import numpy as np
 from pathlib import Path
 import subprocess
+from .llama_server import complete_gemma, complete_qwen
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +118,12 @@ def _translate_batch(texts: list[str], language: str) -> list[str] | None:
         + "<|im_end|>\n<|im_start|>assistant\n"
     )
     schema = json.dumps({"type": "object", "properties": {"translations": {"type": "array", "items": {"type": "string"}}}, "required": ["translations"]})
+    if os.environ.get("QUADRO_PERSISTENT_LLM") == "1":
+        output = complete_qwen(prompt, schema, model, root / "llama" / "llama-server.exe")
+        parsed = parse_translations(output, len(texts)) if output else None
+        if parsed:
+            logger.info("Contextual model used successfully")
+            return parsed
     try:
         result = subprocess.run(
             [str(executable), "-m", str(model), "-p", prompt, "--no-display-prompt",
@@ -151,6 +158,11 @@ def _gemma_one(text: str, language: str) -> str | None:
     prompt = (f"<bos><start_of_turn>user\nYou are a professional {name} ({code}) to Portuguese (pt) translator. "
               f"Produce only the Portuguese translation, without explanations. Translate the following {name} text into Portuguese:\n\n"
               f"{text}<end_of_turn>\n<start_of_turn>model\n")
+    if os.environ.get("QUADRO_PERSISTENT_LLM") == "1":
+        output = complete_gemma(prompt, model, root / "llama" / "llama-server.exe")
+        if output and not (language == "ja" and re.search(r"[\u3040-\u30ff\u3400-\u9fff]", output)):
+            logger.info("TranslateGemma used successfully")
+            return output
     try:
         process = subprocess.run(
             [str(executable), "-m", str(model), "-p", prompt, "--no-display-prompt", "--no-warmup",

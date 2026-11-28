@@ -52,6 +52,81 @@ function chapters(dir) {
 function outputDir(book, chapter) {
   return path.join(app.getPath("userData"), "traduzidas", book.id, chapter.id);
 }
+let workerEngine,
+  workerPending,
+  workerErrors = "",
+  workerBuffer = "";
+function stopWorker() {
+  const current = child;
+  child = null;
+  workerEngine = null;
+  if (current && !current.killed) current.stdin.end();
+}
+function runWorkerPage(python, engine, job) {
+  if (child && workerEngine !== engine) stopWorker();
+  if (!child) {
+    workerErrors = "";
+    workerBuffer = "";
+    const process = spawn(
+      python,
+      ["-m", "manga_translation.worker", path.join(engine, "quadro.yaml")],
+      {
+        cwd: engine,
+        windowsHide: true,
+        env: { ...global.process.env, PYTHONIOENCODING: "utf-8" },
+      },
+    );
+    child = process;
+    workerEngine = engine;
+    process.stdout.setEncoding("utf8");
+    process.stdout.on("data", (chunk) => {
+      if (child !== process) return;
+      workerBuffer += chunk;
+      let end;
+      while ((end = workerBuffer.indexOf("\n")) !== -1) {
+        const line = workerBuffer.slice(0, end);
+        workerBuffer = workerBuffer.slice(end + 1);
+        try {
+          const value = JSON.parse(line);
+          if (workerPending) {
+            const done = workerPending;
+            workerPending = null;
+            done(value);
+          }
+        } catch {
+          workerErrors = (workerErrors + line).slice(-4000);
+        }
+      }
+    });
+    process.stderr.on("data", (chunk) => {
+      if (child !== process) return;
+      workerErrors = (workerErrors + chunk.toString()).slice(-4000);
+    });
+    const failed = (error) => {
+      if (child !== process) return;
+      if (child === process) {
+        child = null;
+        workerEngine = null;
+      }
+      if (workerPending) {
+        const done = workerPending;
+        workerPending = null;
+        done({
+          ok: false,
+          log:
+            workerErrors || String(error || "Motor encerrado inesperadamente."),
+        });
+      }
+    };
+    process.on("error", failed);
+    process.on("close", failed);
+    process.stdin.on("error", failed);
+  }
+  return new Promise((resolve) => {
+    workerPending = resolve;
+    child.stdin.write(JSON.stringify(job) + "\n", "utf8");
+  });
+}
 async function processQueue() {
   if (running || paused) return;
   running = true;
@@ -121,45 +196,15 @@ async function processQueue() {
         send();
         break;
       }
-      let message = "";
-      const code = await new Promise((resolve) => {
-        child = spawn(
-          python,
-          [
-            path.join(engine, "main.py"),
-            "translate",
-            f,
-            "--config",
-            path.join(engine, "quadro.yaml"),
-            "--source-language",
-            sourceLanguage,
-            "--language",
-            "pt",
-            "--output",
-            out,
-          ],
-          {
-            cwd: engine,
-            windowsHide: true,
-            env: {
-              ...process.env,
-              QUADRO_CONTEXTUAL: translator === "nllb" ? "0" : "1",
-              QUADRO_TRANSLATOR: translator,
-              QUADRO_READING_DIRECTION:
-                b.direction || (sourceLanguage === "ja" ? "rtl" : "ltr"),
-              PYTHONIOENCODING: "utf-8",
-            },
-          },
-        );
-        child.stdout.on("data", (x) => (message += x));
-        child.stderr.on("data", (x) => (message += x));
-        child.on("error", (e) => {
-          message += e.message;
-          resolve(-1);
-        });
-        child.on("close", resolve);
+      const response = await runWorkerPage(python, engine, {
+        path: f,
+        output: out,
+        source: sourceLanguage,
+        translator,
+        direction: b.direction || (sourceLanguage === "ja" ? "rtl" : "ltr"),
       });
-      child = null;
+      const message = response.log || "";
+      const code = response.ok ? 0 : -1;
       let result = path.join(out, path.basename(f));
       c.pages[f] =
         code === 0 && fs.existsSync(result)
@@ -197,6 +242,7 @@ async function processQueue() {
       send();
     }
   } finally {
+    stopWorker();
     running = false;
     send();
   }
@@ -517,6 +563,10 @@ app.whenReady().then(() => {
   });
 });
 app.on("window-all-closed", () => {
-  if (child) child.kill();
+  if (child) {
+    if (process.platform === "win32" && child.pid)
+      spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true });
+    else child.kill();
+  }
   app.quit();
 });

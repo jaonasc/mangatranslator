@@ -16,7 +16,7 @@ class SavePage:
         self.options = options
 
     async def execute(self, context: PageContext) -> None:
-        path = self.options.output_dir / context.source_path.name
+        path = context.artifacts.get("output_dir", self.options.output_dir) / context.source_path.name
         if path.resolve() == context.source_path.resolve():
             raise ValueError(f"Output path {path} would overwrite the source image")
         path.parent.mkdir(parents=True, exist_ok=True)
